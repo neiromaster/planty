@@ -1,0 +1,35 @@
+import time
+
+import network
+
+from utils.config import get_config
+
+
+def connect(timeout=10):
+    cfg = get_config()["wifi"]
+    ssid = cfg["ssid"]
+    password = cfg["password"]
+
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    if not wlan.isconnected():
+        print("Connecting to Wi-Fi...")
+        wlan.connect(ssid, password)
+        for _ in range(timeout * 2):
+            if wlan.isconnected():
+                break
+            time.sleep(0.5)
+    if wlan.isconnected():
+        print(f"Wi-Fi connected. Config: {wlan.ifconfig()}")
+        return True
+    else:
+        print("Failed to connect to Wi-Fi.")
+        return False
+
+
+def disconnect():
+    wlan = network.WLAN(network.STA_IF)
+    if wlan.isconnected():
+        wlan.disconnect()
+    wlan.active(False)
+    print("Wi-Fi disconnected")

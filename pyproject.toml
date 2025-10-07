@@ -1,0 +1,20 @@
+[project]
+name = "planty"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.8"
+dependencies = [
+    "micropython-esp32-esp32-generic-c3-stubs==1.23.0.post2",
+    "micropython-esp32-esp32-generic-stubs==1.26.0.post1",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP", "SIM", "ASYNC"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.13.3",
+]
