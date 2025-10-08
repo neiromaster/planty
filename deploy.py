@@ -2,9 +2,9 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from getpass import getpass
-
-import requests
 
 # --- Configuration ---
 CONFIG_FILE = "deploy_config.json"
@@ -48,10 +48,13 @@ def download_bootstrapper():
     """Downloads the initial_boot.py script from the GitHub repo."""
     print(f"Downloading bootstrapper from {INITIAL_BOOT_SCRIPT_URL}...")
     try:
-        response = requests.get(INITIAL_BOOT_SCRIPT_URL)
-        response.raise_for_status()
-        return response.text
-    except requests.exceptions.RequestException as e:
+        with urllib.request.urlopen(INITIAL_BOOT_SCRIPT_URL) as response:
+            if response.status != 200:
+                raise urllib.error.HTTPError(
+                    INITIAL_BOOT_SCRIPT_URL, response.status, "Failed to download", response.headers, None
+                )
+            return response.read().decode("utf-8")
+    except (urllib.error.URLError, urllib.error.HTTPError) as e:
         print(f"Error downloading bootstrapper: {e}", file=sys.stderr)
         sys.exit(1)
 
