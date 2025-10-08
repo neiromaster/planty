@@ -26,13 +26,13 @@ def _handle_reset_counting():
     """
     RESET_INTERVAL_MS = 3000
 
-    state = rtc_memory.get_reset_state()
-    is_first_boot = state is None
+    reset_state = rtc_memory.get_reset_state()
+    is_first_boot = reset_state is None
 
     reset_count = 0
     last_tick = 0
     if not is_first_boot:
-        reset_count, last_tick = state
+        reset_count, last_tick = reset_state
 
     current_tick = time.ticks_ms()
 

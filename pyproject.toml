@@ -5,16 +5,18 @@ description = "Add your description here"
 requires-python = ">=3.8"
 dependencies = [
     "micropython-esp32-esp32-generic-c3-stubs==1.23.0.post2",
-    "micropython-esp32-esp32-generic-stubs==1.26.0.post1",
+    "micropython-esp32-esp32-generic-stubs==1.26.0.post1"
 ]
+
 
 [tool.ruff]
 line-length = 120
+src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "C4", "UP", "SIM", "ASYNC"]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.13.3",
+    "ruff>=0.14.0",
 ]
