@@ -197,8 +197,8 @@ def update_from_release():
     # --- Cleanup ---
     print("Cleaning up bootstrap files...")
     try:
-        os.remove("boot.py")
-        print("- boot.py removed")
+        os.remove("main.py")
+        print("- main.py removed")
     except OSError:
         pass
     try:

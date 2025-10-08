@@ -79,7 +79,7 @@ def main():
     print("3. Deploying to device (auto-detecting port)...")
     try:
         # Copy bootstrapper
-        run_command(["mpremote", "connect", "auto", "cp", temp_boot_file, ":boot.py"])
+        run_command(["mpremote", "connect", "auto", "cp", temp_boot_file, ":main.py"])
         print("   -> Bootstrapper copied successfully.")
 
         # Reset device
