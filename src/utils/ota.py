@@ -210,28 +210,24 @@ def download_and_install_libs():
 
 
 def update_from_release():
+    gc.collect()
+    local_version = get_local_version()
+    print(f"Local version: {local_version}")
+
+    result = get_latest_manifest()
+    if not result:
+        print("Manifest not found")
+        return False
+    manifest, release_assets = result
+
+    remote_version = manifest.get("version", "0.0.0")
+    print(f"GitHub version: {remote_version}")
+
+    if remote_version == local_version:
+        print("Already up to date")
+        return False
+
     with LEDManager(8):
-        gc.collect()
-        local_version = get_local_version()
-        print(f"Local version: {local_version}")
-
-        result = get_latest_manifest()
-        if not result:
-            print("Manifest not found")
-            return False
-        manifest, release_assets = result
-
-        remote_version = manifest.get("version", "0.0.0")
-        print(f"GitHub version: {remote_version}")
-
-        if remote_version == local_version:
-            print("Already up to date")
-            return False
-
-        print("Checking for library updates...")
-        if not download_and_install_libs():
-            print("Library installation failed. Aborting update.")
-            return False
 
         with contextlib.suppress(OSError):
             os.mkdir(TMP_DIR)

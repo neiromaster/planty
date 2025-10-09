@@ -224,37 +224,41 @@ def download_file(url, path):
 
 
 def update_from_release():
+    gc.collect()
+    print("Fetching latest release from GitHub...")
+    result = get_latest_manifest()
+    if not result:
+        print("Manifest not found. Cannot proceed.")
+        return False
+    manifest, release_assets = result
+
+    remote_version = manifest.get("version", "0.0.0")
+    print(f"Found version: {remote_version}")
+
     with LEDManager(8):
-        gc.collect()
-        print("Fetching latest release from GitHub...")
-        result = get_latest_manifest()
-        if not result:
-            print("Manifest not found. Cannot proceed.")
-            return False
-        manifest, release_assets = result
-
-        remote_version = manifest.get("version", "0.0.0")
-        print(f"Found version: {remote_version}")
-
         import contextlib
 
         with contextlib.suppress(OSError):
             os.mkdir(TMP_DIR)
 
+        asset_map = {asset["name"]: asset["browser_download_url"] for asset in release_assets}
+
         for fname, meta in manifest["files"].items():
-            for asset in release_assets:
-                if asset["name"] == fname:
-                    url = asset["browser_download_url"]
-                    tmp_path = TMP_DIR + "/" + fname
-                    if not download_file(url, tmp_path):
-                        print(f"FATAL: Error downloading {fname}")
-                        return False
-                    digest = sha256_file(tmp_path)
-                    if digest != meta["sha256"]:
-                        print(f"FATAL: Hash mismatch for {fname}")
-                        return False
-                    print(f"File verified: {fname}")
-                    gc.collect()
+            url = asset_map.get(fname)
+            if not url:
+                print(f"Warning: Asset {fname} not found in release. Skipping.")
+                continue
+
+            tmp_path = TMP_DIR + "/" + fname
+            if not download_file(url, tmp_path):
+                print(f"FATAL: Error downloading {fname}")
+                return False
+            digest = sha256_file(tmp_path)
+            if digest != meta["sha256"]:
+                print(f"FATAL: Hash mismatch for {fname}")
+                return False
+            print(f"File verified: {fname}")
+            gc.collect()
 
         print("All files downloaded and verified. Applying update...")
         for fname, _meta in manifest["files"].items():
