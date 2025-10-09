@@ -5,10 +5,60 @@ import time
 import machine
 import ubinascii
 import uhashlib
+import ujson
 import urequests
+import usocket as socket
+import ussl as ssl
 
-GITHUB_USER = "yourname"
-GITHUB_REPO = "yourrepo"
+GITHUB_CA = b"""-----BEGIN CERTIFICATE-----
+MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh
+MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
+d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH
+MjAeFw0xMzA4MDExMjAwMDBaFw0zODAxMTUxMjAwMDBaMGExCzAJBgNVBAYTAlVT
+MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5j
+b20xIDAeBgNVBAMTF0RpZ2lDZXJ0IEdsb2JhbCBSb290IEcyMIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzfNNNx7a8myaJCtSnX/RrohCgiN9RlUyfuI
+2/Ou8jqJkTx65qsGGmvPrC3oXgkkRLpimn7Wo6h+4FR1IAWsULecYxpsMNzaHxmx
+1x7e/dfgy5SDN67sH0NO3Xss0r0upS/kqbitOtSZpLYl6ZtrAGCSYP9PIUkY92p/
+X+Q2kNTGvCdm8p7G3Rmw6W3G3oG9d9cC0CgtYkMlNAJWJwGRtDtwKj9pRglfU5jf
+aWbQOhTsR8/y8L4ufb5MZ7B5eMXjK7a9JG4U+qeXS2i3wYrFzS9x1gXkWl1rHQ==
+-----END CERTIFICATE-----"""
+
+
+def https_get_json(host, path):
+    addr_info = socket.getaddrinfo(host, 443)[0][-1]
+    sock = socket.socket()
+    sock.connect(addr_info)
+    sock = ssl.wrap_socket(sock, server_hostname=host, cert_reqs=ssl.CERT_REQUIRED, cadata=GITHUB_CA)
+
+    req = f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: micropython\r\nConnection: close\r\n\r\n"
+    sock.write(req.encode())
+
+    resp = b""
+    while True:
+        data = sock.read(1024)
+        if not data:
+            break
+        resp += data
+    sock.close()
+
+    # Find the start of the body
+    body_start = resp.find(b"\r\n\r\n") + 4
+    # Find the start of the chunked encoding metadata
+    chunk_start = resp.find(b"\r\n", body_start)
+    body = (
+        resp[chunk_start + 2 :] if chunk_start != -1 and chunk_start < body_start + 10 else resp[body_start:]
+    )  # check if chunk size is at the start of the body
+
+    # Naive chunked decoding
+    if b"\r\n0\r\n\r\n" in body:
+        body = body.split(b"\r\n")[1]
+
+    return ujson.loads(body)
+
+
+GITHUB_USER = "neiromaster"
+GITHUB_REPO = "planty"
 
 TARGET_DIR = "/"
 TMP_DIR = "/update"
@@ -59,27 +109,20 @@ def get_latest_release_data():
     if _release_data_cache:
         return _release_data_cache
 
-    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    print(f"Fetching latest release data from: {url}")
+    host = "api.github.com"
+    path = f"/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
+    print(f"Fetching latest release data from: https://{host}{path}")
 
     retries = 3
     for i in range(retries):
         try:
-            r = urequests.get(url, headers={"User-Agent": "micropython"})
-            if r.status_code == 200:
-                _release_data_cache = r.json()
-                r.close()
-                return _release_data_cache
-
-            print(f"Request error: {r.status_code}")
-            r.close()
-
+            _release_data_cache = https_get_json(host, path)
+            return _release_data_cache
         except Exception as e:
             print(f"Could not fetch release info (attempt {i + 1}/{retries}): {e}")
-
-        if i < retries - 1:
-            print("Retrying in 5 seconds...")
-            time.sleep(5)
+            if i < retries - 1:
+                print("Retrying in 5 seconds...")
+                time.sleep(5)
 
     return None
 
