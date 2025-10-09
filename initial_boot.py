@@ -8,6 +8,8 @@ import machine
 import network
 import requests
 
+machine.freq(80000000)
+
 
 class LEDManager:
     def __init__(self, pin):
@@ -40,6 +42,10 @@ def connect_wifi(ssid, password, timeout=15):
     """Connects to the specified Wi-Fi network."""
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
+    try:
+        wlan.config(txpower=5)
+    except Exception as e:
+        print(f"Could not set txpower: {e}")
     if not wlan.isconnected():
         print(f"Connecting to Wi-Fi: {ssid}...")
         wlan.connect(ssid, password)
