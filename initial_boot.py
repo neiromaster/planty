@@ -128,25 +128,34 @@ _release_data_cache = None
 
 
 def get_latest_release_data():
-    """Fetches latest release data from GitHub, with in-memory caching."""
+    """Fetches latest release data from GitHub, with in-memory caching and retries."""
     global _release_data_cache
     if _release_data_cache:
         return _release_data_cache
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
     print(f"Fetching latest release data from: {url}")
-    try:
-        r = urequests.get(url, headers={"User-Agent": "micropython"})
-        if r.status_code != 200:
+
+    retries = 3
+    for i in range(retries):
+        try:
+            r = urequests.get(url, headers={"User-Agent": "micropython"})
+            if r.status_code == 200:
+                _release_data_cache = r.json()
+                r.close()
+                return _release_data_cache
+
             print(f"Request error: {r.status_code}")
             r.close()
-            return None
-        _release_data_cache = r.json()
-        r.close()
-        return _release_data_cache
-    except Exception as e:
-        print(f"Could not fetch release info: {e}")
-        return None
+
+        except Exception as e:
+            print(f"Could not fetch release info (attempt {i + 1}/{retries}): {e}")
+
+        if i < retries - 1:
+            print("Retrying in 5 seconds...")
+            time.sleep(5)
+
+    return None
 
 
 def get_latest_manifest():
