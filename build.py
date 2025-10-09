@@ -35,9 +35,11 @@ def build():
 
     for py_file in SRC_DIR.rglob("*.py"):
         rel_path = py_file.relative_to(SRC_DIR)
-        mpy_path = DIST_DIR / rel_path.with_suffix(".mpy")
+        flat_name = str(rel_path).replace("/", "_")
+        mpy_path = DIST_DIR / Path(flat_name).with_suffix(".mpy")
         compile_to_mpy(py_file, mpy_path)
-        manifest["files"][str(rel_path.with_suffix(".mpy"))] = {
+        manifest["files"][mpy_path.name] = {
+            "path": str(rel_path.with_suffix(".mpy")),
             "sha256": sha256sum(mpy_path),
             "size": mpy_path.stat().st_size,
         }

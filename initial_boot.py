@@ -165,7 +165,7 @@ def update_from_release():
 
     for fname, meta in manifest["files"].items():
         for asset in release_data.get("assets", []):
-            if asset["name"] == meta["name"]:
+            if asset["name"] == fname:
                 url = asset["browser_download_url"]
                 tmp_path = TMP_DIR + "/" + fname
                 if not download_file(url, tmp_path):
@@ -180,7 +180,7 @@ def update_from_release():
     print("All files downloaded and verified. Applying update...")
     for fname, _meta in manifest["files"].items():
         tmp_path = TMP_DIR + "/" + fname
-        final_path = TARGET_DIR + fname
+        final_path = TARGET_DIR + _meta["path"]
         ensure_dirs(final_path)
         with ucontextlib.suppress(OSError):
             os.remove(final_path)
