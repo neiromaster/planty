@@ -29,7 +29,7 @@ def https_get_json(host, path):
     addr_info = socket.getaddrinfo(host, 443)[0][-1]
     sock = socket.socket()
     sock.connect(addr_info)
-    sock = ssl.wrap_socket(sock, server_hostname=host, cert_reqs=ssl.CERT_REQUIRED, cadata=GITHUB_CA)
+    sock = ssl.wrap_socket(sock, server_hostname=host, cert_reqs=ssl.CERT_REQUIRED, cert=GITHUB_CA)
 
     req = f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: micropython\r\nConnection: close\r\n\r\n"
     sock.write(req.encode())
