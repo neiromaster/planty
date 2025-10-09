@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +48,11 @@ def build():
     manifest_path = DIST_DIR / "manifest.json"
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
+
+    libs_txt_path = Path("libs.txt")
+    if libs_txt_path.exists():
+        shutil.copy(libs_txt_path, DIST_DIR)
+        print("libs.txt copied to dist/")
 
     print(f"Build {version} complete. Files are in dist/")
 

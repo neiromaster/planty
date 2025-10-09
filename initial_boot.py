@@ -34,9 +34,24 @@ def connect_wifi(ssid, password, timeout=15):
 
 
 def download_and_install_libs():
-    """Downloads libs.txt from GitHub and installs libraries using mip."""
+    """Downloads libs.txt from the latest GitHub release and installs libraries using mip."""
+    release_data = get_latest_release_data()
+    if not release_data:
+        print("Could not get release data to find libs.txt.")
+        return False
 
-    libs_url = f"https://raw.githubusercontent.com/{GITHUB_USER}/{GITHUB_REPO}/main/libs.txt"
+    libs_url = None
+    for asset in release_data.get("assets", []):
+        if asset["name"] == "libs.txt":
+            libs_url = asset["browser_download_url"]
+            break
+
+    if not libs_url:
+        print("libs.txt not found in latest release assets.")
+        # This might not be a fatal error if no libs are needed.
+        # Depending on requirements, you could return True here.
+        return True
+
     print(f"Downloading libs.txt from {libs_url}")
     try:
         r = urequests.get(libs_url)
@@ -109,26 +124,52 @@ def ensure_dirs(path):
                 raise
 
 
-def get_latest_manifest():
-    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    print(f"Fetching manifest from: {url}")
-    r = urequests.get(url, headers={"User-Agent": "micropython"})
-    if r.status_code != 200:
-        print(f"Request error: {r.status_code}")
-        r.close()
-        return None
-    data = r.json()
-    r.close()
+_release_data_cache = None
 
-    for asset in data.get("assets", []):
+
+def get_latest_release_data():
+    """Fetches latest release data from GitHub, with in-memory caching."""
+    global _release_data_cache
+    if _release_data_cache:
+        return _release_data_cache
+
+    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
+    print(f"Fetching latest release data from: {url}")
+    try:
+        r = urequests.get(url, headers={"User-Agent": "micropython"})
+        if r.status_code != 200:
+            print(f"Request error: {r.status_code}")
+            r.close()
+            return None
+        _release_data_cache = r.json()
+        r.close()
+        return _release_data_cache
+    except Exception as e:
+        print(f"Could not fetch release info: {e}")
+        return None
+
+
+def get_latest_manifest():
+    """Gets the manifest file from the latest release data."""
+    release_data = get_latest_release_data()
+    if not release_data:
+        return None
+
+    for asset in release_data.get("assets", []):
         if asset["name"] == "manifest.json":
             manifest_url = asset["browser_download_url"]
-            r2 = urequests.get(manifest_url, headers={"User-Agent": "micropython"})
-            if r2.status_code == 200:
-                manifest = r2.json()
-                r2.close()
-                return manifest, data
-            r2.close()
+            try:
+                r = urequests.get(manifest_url, headers={"User-Agent": "micropython"})
+                if r.status_code == 200:
+                    manifest = r.json()
+                    r.close()
+
+                    return manifest, release_data
+                r.close()
+            except Exception as e:
+                print(f"Could not download manifest: {e}")
+
+    print("Manifest.json not found in latest release.")
     return None
 
 

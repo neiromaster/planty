@@ -50,24 +50,51 @@ def ensure_dirs(path):
             os.mkdir(cur)
 
 
-def get_latest_manifest():
-    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    r = urequests.get(url, headers={"User-Agent": "micropython"})
-    if r.status_code != 200:
-        print(f"Request error: {r.status_code}")
-        return None
-    data = r.json()
-    r.close()
+_release_data_cache = None
 
-    for asset in data.get("assets", []):
+
+def get_latest_release_data():
+    """Fetches latest release data from GitHub, with in-memory caching."""
+    global _release_data_cache
+    if _release_data_cache:
+        return _release_data_cache
+
+    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
+    print(f"Fetching latest release data from: {url}")
+    try:
+        r = urequests.get(url, headers={"User-Agent": "micropython"})
+        if r.status_code != 200:
+            print(f"Request error: {r.status_code}")
+            r.close()
+            return None
+        _release_data_cache = r.json()
+        r.close()
+        return _release_data_cache
+    except Exception as e:
+        print(f"Could not fetch release info: {e}")
+        return None
+
+
+def get_latest_manifest():
+    """Gets the manifest file from the latest release data."""
+    release_data = get_latest_release_data()
+    if not release_data:
+        return None
+
+    for asset in release_data.get("assets", []):
         if asset["name"] == "manifest.json":
             manifest_url = asset["browser_download_url"]
-            r2 = urequests.get(manifest_url, headers={"User-Agent": "micropython"})
-            if r2.status_code == 200:
-                manifest = r2.json()
-                r2.close()
-                return manifest, data
-            r2.close()
+            try:
+                r = urequests.get(manifest_url, headers={"User-Agent": "micropython"})
+                if r.status_code == 200:
+                    manifest = r.json()
+                    r.close()
+                    return manifest, release_data
+                r.close()
+            except Exception as e:
+                print(f"Could not download manifest: {e}")
+
+    print("Manifest.json not found in latest release.")
     return None
 
 
@@ -83,6 +110,63 @@ def download_file(url, path):
         print(f"Download error: {r.status_code}")
         r.close()
         return False
+
+def download_and_install_libs():
+    """Downloads libs.txt from the latest GitHub release and installs libraries using mip."""
+    release_data = get_latest_release_data()
+    if not release_data:
+        print("Could not get release data to find libs.txt.")
+        return False
+
+    libs_url = None
+    for asset in release_data.get("assets", []):
+        if asset["name"] == "libs.txt":
+            libs_url = asset["browser_download_url"]
+            break
+
+    if not libs_url:
+        print("libs.txt not found in latest release assets.")
+        return True
+
+    print(f"Downloading libs.txt from {libs_url}")
+    try:
+        r = urequests.get(libs_url)
+        if r.status_code != 200:
+            print(f"Error fetching libs.txt: {r.status_code}")
+            r.close()
+            return False
+
+        libs_to_install = [line.strip() for line in r.text.split("\n") if line.strip()]
+        r.close()
+
+    except Exception as e:
+        print(f"Could not download or parse libs.txt: {e}")
+        return False
+
+    try:
+        import mip
+
+    except ImportError:
+        print("Error: mip is not available on this MicroPython build.")
+        return False
+
+    if not libs_to_install:
+        print("No libraries to install from remote libs.txt.")
+        return True
+
+    print(f"Libraries to install: {libs_to_install}")
+
+    for lib in libs_to_install:
+        try:
+            print(f"Installing {lib}...")
+            mip.install(lib)
+            print(f"{lib} installed successfully.")
+
+        except Exception as e:
+            print(f"FATAL: Error installing core library '{lib}': {e}")
+            return False
+
+    return True
 
 
 def update_from_release():
@@ -100,6 +184,11 @@ def update_from_release():
 
     if remote_version == local_version:
         print("Already up to date")
+        return False
+
+    print("Checking for library updates...")
+    if not download_and_install_libs():
+        print("Library installation failed. Aborting update.")
         return False
 
     with contextlib.suppress(OSError):
