@@ -8,10 +8,24 @@ import machine
 import network
 import requests
 
-try:
-    LED = machine.Pin(8, machine.Pin.OUT)
-except Exception:
-    LED = None
+
+class LEDManager:
+    def __init__(self, pin):
+        self.led = None
+        try:
+            self.led = machine.Pin(pin, machine.Pin.OUT)
+        except Exception as e:
+            print(f"Could not initialize LED on pin {pin}: {e}")
+
+    def __enter__(self):
+        if self.led:
+            self.led.on()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.led:
+            self.led.off()
+
 
 # --- User Configuration ---
 WIFI_SSID = "YOUR_WIFI_SSID"
@@ -58,7 +72,7 @@ def download_and_install_libs():
 
     print(f"Downloading libs.txt from {libs_url}")
     try:
-        r = requests.get(libs_url)
+        r = requests.get(libs_url, timeout=30)
         if r.status_code != 200:
             print(f"Error fetching libs.txt: {r.status_code}")
             r.close()
@@ -142,7 +156,7 @@ def get_latest_release_assets():
     retries = 3
     for i in range(retries):
         try:
-            r = requests.get(url, headers={"User-Agent": "micropython"})
+            r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
             if r.status_code == 200:
                 full_release_data = r.json()
                 r.close()
@@ -179,7 +193,7 @@ def get_latest_manifest():
         if asset["name"] == "manifest.json":
             manifest_url = asset["browser_download_url"]
             try:
-                r = requests.get(manifest_url, headers={"User-Agent": "micropython"})
+                r = requests.get(manifest_url, headers={"User-Agent": "micropython"}, timeout=30)
                 if r.status_code == 200:
                     manifest = r.json()
                     r.close()
@@ -196,7 +210,7 @@ def get_latest_manifest():
 def download_file(url, path):
     ensure_dirs(path)
     print(f"Downloading {url} to {path}")
-    r = requests.get(url, headers={"User-Agent": "micropython"})
+    r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
     if r.status_code == 200:
         with open(path, "wb") as f:
             f.write(r.content)
@@ -210,9 +224,7 @@ def download_file(url, path):
 
 
 def update_from_release():
-    if LED:
-        LED.on()
-    try:
+    with LEDManager(8):
         gc.collect()
         print("Fetching latest release from GitHub...")
         result = get_latest_manifest()
@@ -276,9 +288,6 @@ def update_from_release():
             pass
 
         return True
-    finally:
-        if LED:
-            LED.off()
 
 
 # --- Main Execution ---

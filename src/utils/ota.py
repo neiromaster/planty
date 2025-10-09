@@ -8,10 +8,24 @@ import time
 import machine
 import requests
 
-try:
-    LED = machine.Pin(8, machine.Pin.OUT)
-except Exception:
-    LED = None
+
+class LEDManager:
+    def __init__(self, pin):
+        self.led = None
+        try:
+            self.led = machine.Pin(pin, machine.Pin.OUT)
+        except Exception as e:
+            print(f"Could not initialize LED on pin {pin}: {e}")
+
+    def __enter__(self):
+        if self.led:
+            self.led.on()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.led:
+            self.led.off()
+
 
 GITHUB_USER = "neiromaster"
 GITHUB_REPO = "planty"
@@ -71,7 +85,7 @@ def get_latest_release_assets():
     retries = 3
     for i in range(retries):
         try:
-            r = requests.get(url, headers={"User-Agent": "micropython"})
+            r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
             if r.status_code == 200:
                 full_release_data = r.json()
                 r.close()
@@ -108,7 +122,7 @@ def get_latest_manifest():
         if asset["name"] == "manifest.json":
             manifest_url = asset["browser_download_url"]
             try:
-                r = requests.get(manifest_url, headers={"User-Agent": "micropython"})
+                r = requests.get(manifest_url, headers={"User-Agent": "micropython"}, timeout=30)
                 if r.status_code == 200:
                     manifest = r.json()
                     r.close()
@@ -125,7 +139,7 @@ def get_latest_manifest():
 def download_file(url, path):
     ensure_dirs(path)
     print(f"Downloading {url} to {path}")
-    r = requests.get(url, headers={"User-Agent": "micropython"})
+    r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
     if r.status_code == 200:
         with open(path, "wb") as f:
             f.write(r.content)
@@ -157,7 +171,7 @@ def download_and_install_libs():
 
     print(f"Downloading libs.txt from {libs_url}")
     try:
-        r = requests.get(libs_url)
+        r = requests.get(libs_url, timeout=30)
         if r.status_code != 200:
             print(f"Error fetching libs.txt: {r.status_code}")
             r.close()
@@ -196,9 +210,7 @@ def download_and_install_libs():
 
 
 def update_from_release():
-    if LED:
-        LED.on()
-    try:
+    with LEDManager(8):
         gc.collect()
         local_version = get_local_version()
         print(f"Local version: {local_version}")
@@ -224,21 +236,25 @@ def update_from_release():
         with contextlib.suppress(OSError):
             os.mkdir(TMP_DIR)
 
+        asset_map = {asset["name"]: asset["browser_download_url"] for asset in release_assets}
+
         for fname, meta in manifest["files"].items():
-            for asset in release_assets:
-                if asset["name"] == fname:
-                    url = asset["browser_download_url"]
-                    tmp_path = TMP_DIR + "/" + fname
-                    ensure_dirs(tmp_path)
-                    if not download_file(url, tmp_path):
-                        print(f"Error downloading {fname}")
-                        return False
-                    digest = sha256_file(tmp_path)
-                    if digest != meta["sha256"]:
-                        print(f"Hash mismatch for {fname}")
-                        return False
-                    print(f"File verified: {fname}")
-                    gc.collect()
+            url = asset_map.get(fname)
+            if not url:
+                print(f"Warning: Asset {fname} not found in release. Skipping.")
+                continue
+
+            tmp_path = TMP_DIR + "/" + fname
+            ensure_dirs(tmp_path)
+            if not download_file(url, tmp_path):
+                print(f"Error downloading {fname}")
+                return False
+            digest = sha256_file(tmp_path)
+            if digest != meta["sha256"]:
+                print(f"Hash mismatch for {fname}")
+                return False
+            print(f"File verified: {fname}")
+            gc.collect()
 
         for fname, _meta in manifest["files"].items():
             tmp_path = TMP_DIR + "/" + fname
@@ -255,9 +271,6 @@ def update_from_release():
         save_local_version(remote_version)
         print(f"Update complete to version {remote_version}")
         return True
-    finally:
-        if LED:
-            LED.off()
 
 
 def check_and_update():
