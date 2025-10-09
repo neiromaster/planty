@@ -6,274 +6,208 @@ import os
 import time
 
 import machine
-import requests
+import urequests as requests
+
+
+class _SafeRequestContextManager:
+    """A context manager for safe, retrying HTTP requests."""
+
+    def __init__(self, url, max_retries=3, timeout=10):
+        self.url = url
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self.response = None
+
+    def __enter__(self):
+        for attempt in range(self.max_retries):
+            try:
+                self.response = requests.get(
+                    self.url, headers={"User-Agent": "micropython-planty"}, timeout=self.timeout
+                )
+                if self.response.status_code == 200:
+                    return self.response
+                self.response.close()
+                self.response = None
+            except Exception as e:
+                if self.response:
+                    self.response.close()
+                self.response = None
+                if hasattr(e, "errno") and e.errno == 12:  # ENOMEM
+                    gc.collect()
+
+            if attempt < self.max_retries - 1:
+                time.sleep(2**attempt)
+
+        return None
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.response:
+            self.response.close()
+        gc.collect()
+
+
+class OTAUpdater:
+    """A class to handle OTA updates with a more efficient asset cache."""
+
+    def __init__(self, github_user, github_repo, led_pin=None):
+        self.github_user = github_user
+        self.github_repo = github_repo
+        self.tmp_dir = "/update"
+        self.target_dir = "/"
+        self.version_file = "version.txt"
+        self._release_assets_cache = None
+        self.led_pin = led_pin
+
+    def _safe_request(self, url, **kwargs):
+        """Returns a context manager for safe, retrying HTTP requests."""
+        return _SafeRequestContextManager(url, **kwargs)
+
+    def _get_latest_release_assets(self):
+        """Fetches release assets and caches them as a name:url dictionary."""
+        if self._release_assets_cache:
+            return self._release_assets_cache
+
+        url = f"https://api.github.com/repos/{self.github_user}/{self.github_repo}/releases/latest"
+        with self._safe_request(url) as response:
+            if response:
+                full_release_data = response.json()
+                assets = full_release_data.get("assets", [])
+                self._release_assets_cache = {asset["name"]: asset["browser_download_url"] for asset in assets}
+                return self._release_assets_cache
+        return None
+
+    def _get_latest_manifest(self):
+        """Gets the manifest file content using the asset dictionary."""
+        asset_map = self._get_latest_release_assets()
+        if not asset_map:
+            return None
+
+        manifest_url = asset_map.get("manifest.json")
+        if not manifest_url:
+            return None
+
+        with self._safe_request(manifest_url) as response:
+            if response:
+                return response.json()
+        return None
+
+    def _download_file(self, url, path):
+        self._ensure_dirs(path)
+        with self._safe_request(url) as response:
+            if response:
+                with open(path, "wb") as f:
+                    f.write(response.content)
+                return True
+        return False
+
+    @staticmethod
+    def _sha256_file(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(512)
+                if not chunk:
+                    break
+                h.update(chunk)
+        return binascii.hexlify(h.digest()).decode()
+
+    @staticmethod
+    def _ensure_dirs(path):
+        parts = path.split("/")[:-1]
+        cur = ""
+        for p in parts:
+            if not p:
+                continue
+            cur = cur + "/" + p
+            with contextlib.suppress(OSError):
+                os.mkdir(cur)
+
+    def get_local_version(self):
+        try:
+            with open(self.version_file) as f:
+                return f.read().strip()
+        except OSError:
+            return "0.0.0"
+
+    def check_for_update(self):
+        """Checks if a new version is available."""
+        local_version = self.get_local_version()
+        manifest = self._get_latest_manifest()
+        if not manifest:
+            return False
+        remote_version = manifest.get("version", "0.0.0")
+        return remote_version != local_version
+
+    def download_and_install_update(self):
+        """Downloads and installs the update. Returns True on success, False on failure."""
+        gc.collect()
+        manifest = self._get_latest_manifest()
+        asset_map = self._get_latest_release_assets()
+
+        if not manifest or not asset_map:
+            return False
+
+        remote_version = manifest.get("version", "0.0.0")
+        if self.get_local_version() == remote_version:
+            return False
+
+        with LEDManager(self.led_pin):
+            with contextlib.suppress(OSError):
+                os.mkdir(self.tmp_dir)
+
+            # 1. Download and verify all files
+            for fname, meta in manifest["files"].items():
+                url = asset_map.get(fname)
+                if not url:
+                    continue
+
+                tmp_path = self.tmp_dir + "/" + fname
+                if not self._download_file(url, tmp_path):
+                    return False
+
+                digest = self._sha256_file(tmp_path)
+                if digest != meta["sha256"]:
+                    return False
+                gc.collect()
+
+            # 2. Apply the update
+            for fname, meta in manifest["files"].items():
+                tmp_path = self.tmp_dir + "/" + fname
+                final_path = self.target_dir + meta["path"]
+                self._ensure_dirs(final_path)
+                with contextlib.suppress(OSError):
+                    os.remove(final_path)
+                os.rename(tmp_path, final_path)
+                gc.collect()
+
+            # 3. Cleanup and finalize
+            with contextlib.suppress(OSError):
+                os.rmdir(self.tmp_dir)
+
+            with open(self.version_file, "w") as f:
+                f.write(remote_version)
+
+            return True
 
 
 class LEDManager:
+    """Manages an active-low LED."""
+
     def __init__(self, pin):
         self.led = None
+        if pin is None:
+            return
         try:
             self.led = machine.Pin(pin, machine.Pin.OUT)
-        except Exception as e:
-            print(f"Could not initialize LED on pin {pin}: {e}")
+            self.led.on()
+        except Exception:
+            pass
 
     def __enter__(self):
         if self.led:
-            self.led.on()
+            self.led.off()  # Turn ON
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         if self.led:
-            self.led.off()
-
-
-GITHUB_USER = "neiromaster"
-GITHUB_REPO = "planty"
-
-TARGET_DIR = "/"
-TMP_DIR = "/update"
-LOCAL_VERSION_FILE = "version.txt"
-
-
-def get_local_version():
-    try:
-        with open(LOCAL_VERSION_FILE) as f:
-            return f.read().strip()
-    except OSError:
-        return "0.0.0"
-
-
-def save_local_version(version):
-    with open(LOCAL_VERSION_FILE, "w") as f:
-        f.write(version)
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(512)
-            if not chunk:
-                break
-            h.update(chunk)
-    return binascii.hexlify(h.digest()).decode()
-
-
-def ensure_dirs(path):
-    parts = path.split("/")[:-1]
-    cur = ""
-    for p in parts:
-        if not p:
-            continue
-        cur = cur + "/" + p
-        with contextlib.suppress(OSError):
-            os.mkdir(cur)
-
-
-_release_assets_cache = None
-
-
-def get_latest_release_assets():
-    """Fetches a simplified list of assets from the latest GitHub release."""
-    global _release_assets_cache
-    if _release_assets_cache:
-        return _release_assets_cache
-
-    url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    print(f"Fetching latest release data from: {url}")
-
-    retries = 3
-    for i in range(retries):
-        try:
-            r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
-            if r.status_code == 200:
-                full_release_data = r.json()
-                r.close()
-                gc.collect()
-
-                assets = full_release_data.get("assets", [])
-                _release_assets_cache = [
-                    {"name": asset["name"], "browser_download_url": asset["browser_download_url"]} for asset in assets
-                ]
-                del full_release_data
-                gc.collect()
-                return _release_assets_cache
-
-            print(f"Request error: {r.status_code}")
-            r.close()
-
-        except Exception as e:
-            print(f"Could not fetch release info (attempt {i + 1}/{retries}): {e}")
-
-        if i < retries - 1:
-            print("Retrying in 5 seconds...")
-            time.sleep(5)
-
-    return None
-
-
-def get_latest_manifest():
-    """Gets the manifest file from the latest release assets."""
-    release_assets = get_latest_release_assets()
-    if not release_assets:
-        return None
-
-    for asset in release_assets:
-        if asset["name"] == "manifest.json":
-            manifest_url = asset["browser_download_url"]
-            try:
-                r = requests.get(manifest_url, headers={"User-Agent": "micropython"}, timeout=30)
-                if r.status_code == 200:
-                    manifest = r.json()
-                    r.close()
-                    gc.collect()
-                    return manifest, release_assets
-                r.close()
-            except Exception as e:
-                print(f"Could not download manifest: {e}")
-
-    print("Manifest.json not found in latest release.")
-    return None
-
-
-def download_file(url, path):
-    ensure_dirs(path)
-    print(f"Downloading {url} to {path}")
-    r = requests.get(url, headers={"User-Agent": "micropython"}, timeout=30)
-    if r.status_code == 200:
-        with open(path, "wb") as f:
-            f.write(r.content)
-        r.close()
-        gc.collect()
-        return True
-    else:
-        print(f"Download error: {r.status_code}")
-        r.close()
-        return False
-
-
-def download_and_install_libs():
-    """Downloads libs.txt from the latest GitHub release and installs libraries using mip."""
-    release_assets = get_latest_release_assets()
-    if not release_assets:
-        print("Could not get release assets to find libs.txt.")
-        return False
-
-    libs_url = None
-    for asset in release_assets:
-        if asset["name"] == "libs.txt":
-            libs_url = asset["browser_download_url"]
-            break
-
-    if not libs_url:
-        print("libs.txt not found in latest release assets.")
-        return True
-
-    print(f"Downloading libs.txt from {libs_url}")
-    try:
-        r = requests.get(libs_url, timeout=30)
-        if r.status_code != 200:
-            print(f"Error fetching libs.txt: {r.status_code}")
-            r.close()
-            return False
-
-        libs_to_install = [line.strip() for line in r.text.split("\n") if line.strip()]
-        r.close()
-        gc.collect()
-
-    except Exception as e:
-        print(f"Could not download or parse libs.txt: {e}")
-        return False
-
-    try:
-        import mip
-    except ImportError:
-        print("Error: mip is not available on this MicroPython build.")
-        return False
-
-    if not libs_to_install:
-        print("No libraries to install from remote libs.txt.")
-        return True
-
-    print(f"Libraries to install: {libs_to_install}")
-    for lib in libs_to_install:
-        try:
-            print(f"Installing {lib}...")
-            mip.install(lib)
-            print(f"{lib} installed successfully.")
-            gc.collect()
-        except Exception as e:
-            print(f"FATAL: Error installing core library '{lib}': {e}")
-            return False
-
-    return True
-
-
-def update_from_release():
-    gc.collect()
-    local_version = get_local_version()
-    print(f"Local version: {local_version}")
-
-    result = get_latest_manifest()
-    if not result:
-        print("Manifest not found")
-        return False
-    manifest, release_assets = result
-
-    remote_version = manifest.get("version", "0.0.0")
-    print(f"GitHub version: {remote_version}")
-
-    if remote_version == local_version:
-        print("Already up to date")
-        return False
-
-    with LEDManager(8):
-
-        with contextlib.suppress(OSError):
-            os.mkdir(TMP_DIR)
-
-        asset_map = {asset["name"]: asset["browser_download_url"] for asset in release_assets}
-
-        for fname, meta in manifest["files"].items():
-            url = asset_map.get(fname)
-            if not url:
-                print(f"Warning: Asset {fname} not found in release. Skipping.")
-                continue
-
-            tmp_path = TMP_DIR + "/" + fname
-            ensure_dirs(tmp_path)
-            if not download_file(url, tmp_path):
-                print(f"Error downloading {fname}")
-                return False
-            digest = sha256_file(tmp_path)
-            if digest != meta["sha256"]:
-                print(f"Hash mismatch for {fname}")
-                return False
-            print(f"File verified: {fname}")
-            gc.collect()
-
-        for fname, _meta in manifest["files"].items():
-            tmp_path = TMP_DIR + "/" + fname
-            final_path = TARGET_DIR + _meta["path"]
-            ensure_dirs(final_path)
-            with contextlib.suppress(OSError):
-                os.remove(final_path)
-            os.rename(tmp_path, final_path)
-            gc.collect()
-
-        with contextlib.suppress(OSError):
-            os.rmdir(TMP_DIR)
-
-        save_local_version(remote_version)
-        print(f"Update complete to version {remote_version}")
-        return True
-
-
-def check_and_update():
-    """Checks for updates and reboots the device if an update is installed."""
-    if update_from_release():
-        print("Update successful! Rebooting...")
-        time.sleep(2)
-        machine.reset()
-    else:
-        print("No update required.")
+            self.led.on()  # Turn OFF

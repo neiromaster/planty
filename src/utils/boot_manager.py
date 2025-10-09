@@ -78,10 +78,32 @@ def handle_boot():
             ntp.sync_time()
 
             if is_triple_reset:
-                print("Starting OTA update...")
-                from utils import ota
+                print("Triple reset detected! Checking for updates...")
+                try:
+                    from utils.config import get_config
+                    from utils.ota import OTAUpdater
 
-                ota.check_and_update()
+                    cfg = get_config()
+                    ota_cfg = cfg.get("ota", {})
+                    pins_cfg = cfg.get("pins", {})
+
+                    updater = OTAUpdater(
+                        github_user=ota_cfg.get("user", "neiromaster"),
+                        github_repo=ota_cfg.get("repo", "planty"),
+                        led_pin=pins_cfg.get("led", 8),
+                    )
+
+                    if updater.check_for_update():
+                        print("New update found, installing...")
+                        if updater.download_and_install_update():
+                            print("Update successful! Rebooting...")
+                            machine.reset()
+                        else:
+                            print("Update failed. Continuing with current version.")
+                    else:
+                        print("No new updates available.")
+                except Exception as e:
+                    print(f"OTA process failed: {e}")
 
             print("Disconnecting WiFi...")
             wifi.disconnect()
