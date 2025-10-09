@@ -251,9 +251,9 @@ def update_from_release():
     remote_version = manifest.get("version", "0.0.0")
     print(f"Found version: {remote_version}")
 
-    import ucontextlib
+    import contextlib
 
-    with ucontextlib.suppress(OSError):
+    with contextlib.suppress(OSError):
         os.mkdir(TMP_DIR)
 
     for fname, meta in manifest["files"].items():
@@ -275,11 +275,11 @@ def update_from_release():
         tmp_path = TMP_DIR + "/" + fname
         final_path = TARGET_DIR + _meta["path"]
         ensure_dirs(final_path)
-        with ucontextlib.suppress(OSError):
+        with contextlib.suppress(OSError):
             os.remove(final_path)
         os.rename(tmp_path, final_path)
 
-    with ucontextlib.suppress(OSError):
+    with contextlib.suppress(OSError):
         os.rmdir(TMP_DIR)
 
     with open(LOCAL_VERSION_FILE, "w") as f:
