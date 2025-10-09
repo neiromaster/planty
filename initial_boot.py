@@ -65,7 +65,7 @@ def ensure_wifi_connected(ssid, password, max_retries=5):
     return True
 
 
-class _SafeRequestContextManager:
+class SafeRequestManager:
     def __init__(self, url, max_retries=3, timeout=10):
         self.url = url
         self.max_retries = max_retries
@@ -106,10 +106,6 @@ class _SafeRequestContextManager:
             self.response.close()
         log_memory(f"Post-Request {self.url[:50]}...")
         gc.collect()
-
-
-def safe_request(url, **kwargs):
-    return _SafeRequestContextManager(url, **kwargs)
 
 
 class LEDManager:
@@ -190,7 +186,7 @@ def download_and_install_libs():
 
     print(f"[LIBS] Found libs.txt at: {libs_url}")
     libs_to_install = []
-    with safe_request(libs_url) as response:
+    with SafeRequestManager(libs_url) as response, LEDManager(8):
         if not response:
             print("[LIBS] Error fetching libs.txt")
             return False
@@ -260,7 +256,7 @@ def get_latest_release_assets():
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
     print(f"[GH] Fetching latest release data from: {url}")
-    with safe_request(url) as response:
+    with SafeRequestManager(url) as response, LEDManager(8):
         if response:
             full_release_data = response.json()
             assets = full_release_data.get("assets", [])
@@ -281,7 +277,7 @@ def get_latest_manifest():
 
     manifest_url = asset_map.get("manifest.json")
     if manifest_url:
-        with safe_request(manifest_url) as response:
+        with SafeRequestManager(manifest_url) as response, LEDManager(8):
             if response:
                 manifest = response.json()
                 print("[OTA] Manifest downloaded and parsed.")
@@ -295,7 +291,7 @@ def download_file(url, path):
     """Downloads a file using safe_request and saves it."""
     ensure_dirs(path)
     print(f"[OTA] Downloading file to {path}")
-    with safe_request(url) as response:
+    with SafeRequestManager(url) as response, LEDManager(8):
         if response:
             with open(path, "wb") as f:
                 f.write(response.content)
@@ -319,68 +315,67 @@ def update_from_release():
     remote_version = manifest.get("version", "0.0.0")
     print(f"[OTA] Found remote version: {remote_version}")
 
-    with LEDManager(8):
-        print("[OTA] Creating temporary update directory...")
+    print("[OTA] Creating temporary update directory...")
+    with contextlib.suppress(OSError):
+        os.mkdir(TMP_DIR)
+
+    # Download and verify all files first
+    print("[OTA] Downloading and verifying release files...")
+    for fname, meta in manifest["files"].items():
+        url = asset_map.get(fname)
+        if not url:
+            print(f"[OTA] WARNING: Asset {fname} not found in release. Skipping.")
+            continue
+
+        tmp_path = TMP_DIR + "/" + fname
+        if not download_file(url, tmp_path):
+            print(f"[OTA] FATAL: Error downloading {fname}")
+            return False
+
+        digest = sha256_file(tmp_path)
+        if digest != meta["sha256"]:
+            print(f"FATAL: Hash mismatch for {fname}. Expected {meta['sha256']}, got {digest}")
+            return False
+        print(f"[OTA] File verified: {fname}")
+        gc.collect()
+
+    # Apply the update
+    print("[OTA] All files downloaded and verified. Applying update...")
+    for fname, meta in manifest["files"].items():
+        tmp_path = TMP_DIR + "/" + fname
+        final_path = TARGET_DIR + meta["path"]
+        print(f"[OTA] Installing {tmp_path} -> {final_path}")
+        ensure_dirs(final_path)
         with contextlib.suppress(OSError):
-            os.mkdir(TMP_DIR)
+            os.remove(final_path)
+        os.rename(tmp_path, final_path)
+        gc.collect()
 
-        # Download and verify all files first
-        print("[OTA] Downloading and verifying release files...")
-        for fname, meta in manifest["files"].items():
-            url = asset_map.get(fname)
-            if not url:
-                print(f"[OTA] WARNING: Asset {fname} not found in release. Skipping.")
-                continue
+    # Cleanup
+    print("[OTA] Cleaning up temporary directory...")
+    with contextlib.suppress(OSError):
+        os.rmdir(TMP_DIR)
 
-            tmp_path = TMP_DIR + "/" + fname
-            if not download_file(url, tmp_path):
-                print(f"[OTA] FATAL: Error downloading {fname}")
-                return False
+    print(f"[OTA] Writing new version to {LOCAL_VERSION_FILE}")
+    with open(LOCAL_VERSION_FILE, "w") as f:
+        f.write(remote_version)
 
-            digest = sha256_file(tmp_path)
-            if digest != meta["sha256"]:
-                print(f"FATAL: Hash mismatch for {fname}. Expected {meta['sha256']}, got {digest}")
-                return False
-            print(f"[OTA] File verified: {fname}")
-            gc.collect()
+    print(f"--- Firmware Update Successful (Version: {remote_version}) ---")
 
-        # Apply the update
-        print("[OTA] All files downloaded and verified. Applying update...")
-        for fname, meta in manifest["files"].items():
-            tmp_path = TMP_DIR + "/" + fname
-            final_path = TARGET_DIR + meta["path"]
-            print(f"[OTA] Installing {tmp_path} -> {final_path}")
-            ensure_dirs(final_path)
-            with contextlib.suppress(OSError):
-                os.remove(final_path)
-            os.rename(tmp_path, final_path)
-            gc.collect()
+    # --- Final Cleanup ---
+    print("[BOOT] Cleaning up bootstrap files...")
+    try:
+        os.remove("main.py")
+        print("- main.py removed")
+    except OSError:
+        pass
+    try:
+        os.remove("libs.txt")
+        print("- libs.txt removed")
+    except OSError:
+        pass
 
-        # Cleanup
-        print("[OTA] Cleaning up temporary directory...")
-        with contextlib.suppress(OSError):
-            os.rmdir(TMP_DIR)
-
-        print(f"[OTA] Writing new version to {LOCAL_VERSION_FILE}")
-        with open(LOCAL_VERSION_FILE, "w") as f:
-            f.write(remote_version)
-
-        print(f"--- Firmware Update Successful (Version: {remote_version}) ---")
-
-        # --- Final Cleanup ---
-        print("[BOOT] Cleaning up bootstrap files...")
-        try:
-            os.remove("main.py")
-            print("- main.py removed")
-        except OSError:
-            pass
-        try:
-            os.remove("libs.txt")
-            print("- libs.txt removed")
-        except OSError:
-            pass
-
-        return True
+    return True
 
 
 # --- Main Execution ---
