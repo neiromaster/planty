@@ -86,11 +86,14 @@ def main():
         print("4. Resetting device to start bootstrap process...")
         run_command(["mpremote", "connect", "auto", "reset"])
 
-        print("\n5. Connecting to REPL to monitor progress (exit with Ctrl+X or Ctrl+])...")
-        # We use subprocess.run directly here because run_command is designed for non-interactive
-        # commands and would capture/hide the interactive REPL output.
-        subprocess.run(["mpremote", "connect", "auto", "repl"])
-        print("\nExited REPL session. Deployment process initiated.")
+        if sys.stdout.isatty():
+            print("\n5. Connecting to REPL to monitor progress (exit with Ctrl+X or Ctrl+])...")
+            subprocess.run(["mpremote", "connect", "auto", "repl"])
+            print("\nExited REPL session. Deployment process initiated.")
+        else:
+            print("\n5. Skipping interactive REPL session (not in a TTY).")
+            print("   Device is resetting. To monitor progress, connect manually:")
+            print("   mpremote repl")
 
     finally:
         if os.path.exists(temp_boot_file):

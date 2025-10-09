@@ -8,6 +8,11 @@ import machine
 import network
 import requests
 
+try:
+    LED = machine.Pin(8, machine.Pin.OUT)
+except Exception:
+    LED = None
+
 # --- User Configuration ---
 WIFI_SSID = "YOUR_WIFI_SSID"
 WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"
@@ -205,69 +210,75 @@ def download_file(url, path):
 
 
 def update_from_release():
-    gc.collect()
-    print("Fetching latest release from GitHub...")
-    result = get_latest_manifest()
-    if not result:
-        print("Manifest not found. Cannot proceed.")
-        return False
-    manifest, release_assets = result
-
-    remote_version = manifest.get("version", "0.0.0")
-    print(f"Found version: {remote_version}")
-
-    import contextlib
-
-    with contextlib.suppress(OSError):
-        os.mkdir(TMP_DIR)
-
-    for fname, meta in manifest["files"].items():
-        for asset in release_assets:
-            if asset["name"] == fname:
-                url = asset["browser_download_url"]
-                tmp_path = TMP_DIR + "/" + fname
-                if not download_file(url, tmp_path):
-                    print(f"FATAL: Error downloading {fname}")
-                    return False
-                digest = sha256_file(tmp_path)
-                if digest != meta["sha256"]:
-                    print(f"FATAL: Hash mismatch for {fname}")
-                    return False
-                print(f"File verified: {fname}")
-                gc.collect()
-
-    print("All files downloaded and verified. Applying update...")
-    for fname, _meta in manifest["files"].items():
-        tmp_path = TMP_DIR + "/" + fname
-        final_path = TARGET_DIR + _meta["path"]
-        ensure_dirs(final_path)
-        with contextlib.suppress(OSError):
-            os.remove(final_path)
-        os.rename(tmp_path, final_path)
+    if LED:
+        LED.on()
+    try:
         gc.collect()
+        print("Fetching latest release from GitHub...")
+        result = get_latest_manifest()
+        if not result:
+            print("Manifest not found. Cannot proceed.")
+            return False
+        manifest, release_assets = result
 
-    with contextlib.suppress(OSError):
-        os.rmdir(TMP_DIR)
+        remote_version = manifest.get("version", "0.0.0")
+        print(f"Found version: {remote_version}")
 
-    with open(LOCAL_VERSION_FILE, "w") as f:
-        f.write(remote_version)
+        import contextlib
 
-    print(f"Update complete to version {remote_version}")
+        with contextlib.suppress(OSError):
+            os.mkdir(TMP_DIR)
 
-    # --- Cleanup ---
-    print("Cleaning up bootstrap files...")
-    try:
-        os.remove("main.py")
-        print("- main.py removed")
-    except OSError:
-        pass
-    try:
-        os.remove("libs.txt")
-        print("- libs.txt removed")
-    except OSError:
-        pass
+        for fname, meta in manifest["files"].items():
+            for asset in release_assets:
+                if asset["name"] == fname:
+                    url = asset["browser_download_url"]
+                    tmp_path = TMP_DIR + "/" + fname
+                    if not download_file(url, tmp_path):
+                        print(f"FATAL: Error downloading {fname}")
+                        return False
+                    digest = sha256_file(tmp_path)
+                    if digest != meta["sha256"]:
+                        print(f"FATAL: Hash mismatch for {fname}")
+                        return False
+                    print(f"File verified: {fname}")
+                    gc.collect()
 
-    return True
+        print("All files downloaded and verified. Applying update...")
+        for fname, _meta in manifest["files"].items():
+            tmp_path = TMP_DIR + "/" + fname
+            final_path = TARGET_DIR + _meta["path"]
+            ensure_dirs(final_path)
+            with contextlib.suppress(OSError):
+                os.remove(final_path)
+            os.rename(tmp_path, final_path)
+            gc.collect()
+
+        with contextlib.suppress(OSError):
+            os.rmdir(TMP_DIR)
+
+        with open(LOCAL_VERSION_FILE, "w") as f:
+            f.write(remote_version)
+
+        print(f"Update complete to version {remote_version}")
+
+        # --- Cleanup ---
+        print("Cleaning up bootstrap files...")
+        try:
+            os.remove("main.py")
+            print("- main.py removed")
+        except OSError:
+            pass
+        try:
+            os.remove("libs.txt")
+            print("- libs.txt removed")
+        except OSError:
+            pass
+
+        return True
+    finally:
+        if LED:
+            LED.off()
 
 
 # --- Main Execution ---

@@ -8,6 +8,11 @@ import time
 import machine
 import requests
 
+try:
+    LED = machine.Pin(8, machine.Pin.OUT)
+except Exception:
+    LED = None
+
 GITHUB_USER = "neiromaster"
 GITHUB_REPO = "planty"
 
@@ -191,62 +196,68 @@ def download_and_install_libs():
 
 
 def update_from_release():
-    gc.collect()
-    local_version = get_local_version()
-    print(f"Local version: {local_version}")
-
-    result = get_latest_manifest()
-    if not result:
-        print("Manifest not found")
-        return False
-    manifest, release_assets = result
-
-    remote_version = manifest.get("version", "0.0.0")
-    print(f"GitHub version: {remote_version}")
-
-    if remote_version == local_version:
-        print("Already up to date")
-        return False
-
-    print("Checking for library updates...")
-    if not download_and_install_libs():
-        print("Library installation failed. Aborting update.")
-        return False
-
-    with contextlib.suppress(OSError):
-        os.mkdir(TMP_DIR)
-
-    for fname, meta in manifest["files"].items():
-        for asset in release_assets:
-            if asset["name"] == fname:
-                url = asset["browser_download_url"]
-                tmp_path = TMP_DIR + "/" + fname
-                ensure_dirs(tmp_path)
-                if not download_file(url, tmp_path):
-                    print(f"Error downloading {fname}")
-                    return False
-                digest = sha256_file(tmp_path)
-                if digest != meta["sha256"]:
-                    print(f"Hash mismatch for {fname}")
-                    return False
-                print(f"File verified: {fname}")
-                gc.collect()
-
-    for fname, _meta in manifest["files"].items():
-        tmp_path = TMP_DIR + "/" + fname
-        final_path = TARGET_DIR + _meta["path"]
-        ensure_dirs(final_path)
-        with contextlib.suppress(OSError):
-            os.remove(final_path)
-        os.rename(tmp_path, final_path)
+    if LED:
+        LED.on()
+    try:
         gc.collect()
+        local_version = get_local_version()
+        print(f"Local version: {local_version}")
 
-    with contextlib.suppress(OSError):
-        os.rmdir(TMP_DIR)
+        result = get_latest_manifest()
+        if not result:
+            print("Manifest not found")
+            return False
+        manifest, release_assets = result
 
-    save_local_version(remote_version)
-    print(f"Update complete to version {remote_version}")
-    return True
+        remote_version = manifest.get("version", "0.0.0")
+        print(f"GitHub version: {remote_version}")
+
+        if remote_version == local_version:
+            print("Already up to date")
+            return False
+
+        print("Checking for library updates...")
+        if not download_and_install_libs():
+            print("Library installation failed. Aborting update.")
+            return False
+
+        with contextlib.suppress(OSError):
+            os.mkdir(TMP_DIR)
+
+        for fname, meta in manifest["files"].items():
+            for asset in release_assets:
+                if asset["name"] == fname:
+                    url = asset["browser_download_url"]
+                    tmp_path = TMP_DIR + "/" + fname
+                    ensure_dirs(tmp_path)
+                    if not download_file(url, tmp_path):
+                        print(f"Error downloading {fname}")
+                        return False
+                    digest = sha256_file(tmp_path)
+                    if digest != meta["sha256"]:
+                        print(f"Hash mismatch for {fname}")
+                        return False
+                    print(f"File verified: {fname}")
+                    gc.collect()
+
+        for fname, _meta in manifest["files"].items():
+            tmp_path = TMP_DIR + "/" + fname
+            final_path = TARGET_DIR + _meta["path"]
+            ensure_dirs(final_path)
+            with contextlib.suppress(OSError):
+                os.remove(final_path)
+            os.rename(tmp_path, final_path)
+            gc.collect()
+
+        with contextlib.suppress(OSError):
+            os.rmdir(TMP_DIR)
+
+        save_local_version(remote_version)
+        print(f"Update complete to version {remote_version}")
+        return True
+    finally:
+        if LED:
+            LED.off()
 
 
 def check_and_update():
