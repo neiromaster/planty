@@ -1,4 +1,5 @@
 import binascii
+import gc
 import hashlib
 import os
 import time
@@ -35,21 +36,19 @@ def connect_wifi(ssid, password, timeout=15):
 
 def download_and_install_libs():
     """Downloads libs.txt from the latest GitHub release and installs libraries using mip."""
-    release_data = get_latest_release_data()
-    if not release_data:
-        print("Could not get release data to find libs.txt.")
+    release_assets = get_latest_release_assets()
+    if not release_assets:
+        print("Could not get release assets to find libs.txt.")
         return False
 
     libs_url = None
-    for asset in release_data.get("assets", []):
+    for asset in release_assets:
         if asset["name"] == "libs.txt":
             libs_url = asset["browser_download_url"]
             break
 
     if not libs_url:
         print("libs.txt not found in latest release assets.")
-        # This might not be a fatal error if no libs are needed.
-        # Depending on requirements, you could return True here.
         return True
 
     print(f"Downloading libs.txt from {libs_url}")
@@ -62,6 +61,7 @@ def download_and_install_libs():
 
         libs_to_install = [line.strip() for line in r.text.split("\n") if line.strip()]
         r.close()
+        gc.collect()
 
     except Exception as e:
         print(f"Could not download or parse libs.txt: {e}")
@@ -69,7 +69,6 @@ def download_and_install_libs():
 
     try:
         import mip
-
     except ImportError:
         print("Error: mip is not available on this MicroPython build.")
         return False
@@ -79,13 +78,12 @@ def download_and_install_libs():
         return True
 
     print(f"Libraries to install: {libs_to_install}")
-
     for lib in libs_to_install:
         try:
             print(f"Installing {lib}...")
             mip.install(lib)
             print(f"{lib} installed successfully.")
-
+            gc.collect()
         except Exception as e:
             print(f"FATAL: Error installing core library '{lib}': {e}")
             return False
@@ -124,14 +122,14 @@ def ensure_dirs(path):
                 raise
 
 
-_release_data_cache = None
+_release_assets_cache = None
 
 
-def get_latest_release_data():
-    """Fetches latest release data from GitHub, with in-memory caching and retries."""
-    global _release_data_cache
-    if _release_data_cache:
-        return _release_data_cache
+def get_latest_release_assets():
+    """Fetches a simplified list of assets from the latest GitHub release."""
+    global _release_assets_cache
+    if _release_assets_cache:
+        return _release_assets_cache
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
     print(f"Fetching latest release data from: {url}")
@@ -141,9 +139,17 @@ def get_latest_release_data():
         try:
             r = requests.get(url, headers={"User-Agent": "micropython"})
             if r.status_code == 200:
-                _release_data_cache = r.json()
+                full_release_data = r.json()
                 r.close()
-                return _release_data_cache
+                gc.collect()
+
+                assets = full_release_data.get("assets", [])
+                _release_assets_cache = [
+                    {"name": asset["name"], "browser_download_url": asset["browser_download_url"]} for asset in assets
+                ]
+                del full_release_data
+                gc.collect()
+                return _release_assets_cache
 
             print(f"Request error: {r.status_code}")
             r.close()
@@ -159,12 +165,12 @@ def get_latest_release_data():
 
 
 def get_latest_manifest():
-    """Gets the manifest file from the latest release data."""
-    release_data = get_latest_release_data()
-    if not release_data:
+    """Gets the manifest file from the latest release assets."""
+    release_assets = get_latest_release_assets()
+    if not release_assets:
         return None
 
-    for asset in release_data.get("assets", []):
+    for asset in release_assets:
         if asset["name"] == "manifest.json":
             manifest_url = asset["browser_download_url"]
             try:
@@ -172,8 +178,8 @@ def get_latest_manifest():
                 if r.status_code == 200:
                     manifest = r.json()
                     r.close()
-
-                    return manifest, release_data
+                    gc.collect()
+                    return manifest, release_assets
                 r.close()
             except Exception as e:
                 print(f"Could not download manifest: {e}")
@@ -190,6 +196,7 @@ def download_file(url, path):
         with open(path, "wb") as f:
             f.write(r.content)
         r.close()
+        gc.collect()
         return True
     else:
         print(f"Download error: {r.status_code}")
@@ -198,12 +205,13 @@ def download_file(url, path):
 
 
 def update_from_release():
+    gc.collect()
     print("Fetching latest release from GitHub...")
     result = get_latest_manifest()
     if not result:
         print("Manifest not found. Cannot proceed.")
         return False
-    manifest, release_data = result
+    manifest, release_assets = result
 
     remote_version = manifest.get("version", "0.0.0")
     print(f"Found version: {remote_version}")
@@ -214,7 +222,7 @@ def update_from_release():
         os.mkdir(TMP_DIR)
 
     for fname, meta in manifest["files"].items():
-        for asset in release_data.get("assets", []):
+        for asset in release_assets:
             if asset["name"] == fname:
                 url = asset["browser_download_url"]
                 tmp_path = TMP_DIR + "/" + fname
@@ -226,6 +234,7 @@ def update_from_release():
                     print(f"FATAL: Hash mismatch for {fname}")
                     return False
                 print(f"File verified: {fname}")
+                gc.collect()
 
     print("All files downloaded and verified. Applying update...")
     for fname, _meta in manifest["files"].items():
@@ -235,6 +244,7 @@ def update_from_release():
         with contextlib.suppress(OSError):
             os.remove(final_path)
         os.rename(tmp_path, final_path)
+        gc.collect()
 
     with contextlib.suppress(OSError):
         os.rmdir(TMP_DIR)
