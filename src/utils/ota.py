@@ -141,8 +141,9 @@ class OTAUpdater:
     def download_and_install_update(self):
         """Downloads and installs the update. Returns True on success, False on failure."""
         gc.collect()
-        manifest = self._get_latest_manifest()
-        asset_map = self._get_latest_release_assets()
+        with LEDManager(self.led_pin):
+            manifest = self._get_latest_manifest()
+            asset_map = self._get_latest_release_assets()
 
         if not manifest or not asset_map:
             return False
@@ -151,43 +152,43 @@ class OTAUpdater:
         if self.get_local_version() == remote_version:
             return False
 
-        with LEDManager(self.led_pin):
-            with contextlib.suppress(OSError):
-                os.mkdir(self.tmp_dir)
+        with contextlib.suppress(OSError):
+            os.mkdir(self.tmp_dir)
 
-            # 1. Download and verify all files
-            for fname, meta in manifest["files"].items():
-                url = asset_map.get(fname)
-                if not url:
-                    continue
+        # 1. Download and verify all files
+        for fname, meta in manifest["files"].items():
+            url = asset_map.get(fname)
+            if not url:
+                continue
 
-                tmp_path = self.tmp_dir + "/" + fname
+            tmp_path = self.tmp_dir + "/" + fname
+            with LEDManager(self.led_pin):
                 if not self._download_file(url, tmp_path):
                     return False
 
-                digest = self._sha256_file(tmp_path)
-                if digest != meta["sha256"]:
-                    return False
-                gc.collect()
+            digest = self._sha256_file(tmp_path)
+            if digest != meta["sha256"]:
+                return False
+            gc.collect()
 
-            # 2. Apply the update
-            for fname, meta in manifest["files"].items():
-                tmp_path = self.tmp_dir + "/" + fname
-                final_path = self.target_dir + meta["path"]
-                self._ensure_dirs(final_path)
-                with contextlib.suppress(OSError):
-                    os.remove(final_path)
-                os.rename(tmp_path, final_path)
-                gc.collect()
-
-            # 3. Cleanup and finalize
+        # 2. Apply the update
+        for fname, meta in manifest["files"].items():
+            tmp_path = self.tmp_dir + "/" + fname
+            final_path = self.target_dir + meta["path"]
+            self._ensure_dirs(final_path)
             with contextlib.suppress(OSError):
-                os.rmdir(self.tmp_dir)
+                os.remove(final_path)
+            os.rename(tmp_path, final_path)
+            gc.collect()
 
-            with open(self.version_file, "w") as f:
-                f.write(remote_version)
+        # 3. Cleanup and finalize
+        with contextlib.suppress(OSError):
+            os.rmdir(self.tmp_dir)
 
-            return True
+        with open(self.version_file, "w") as f:
+            f.write(remote_version)
+
+        return True
 
 
 class LEDManager:

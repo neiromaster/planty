@@ -1,5 +1,4 @@
 import binascii
-import contextlib
 import gc
 import hashlib
 import os
@@ -137,7 +136,7 @@ def set_dns(dns_ip="8.8.8.8"):
             # (ip, subnet, gateway, dns)
             new_config = (current_config[0], current_config[1], current_config[2], dns_ip)
             wlan.ifconfig(new_config)
-            time.sleep(1)  # Give it a moment to apply
+            time.sleep(1)
 
             new_dns = wlan.ifconfig()[3]
             if new_dns == dns_ip:
@@ -186,7 +185,7 @@ def download_and_install_libs():
 
     print(f"[LIBS] Found libs.txt at: {libs_url}")
     libs_to_install = []
-    with SafeRequestManager(libs_url) as response, LEDManager(8):
+    with LEDManager(8), SafeRequestManager(libs_url) as response:
         if not response:
             print("[LIBS] Error fetching libs.txt")
             return False
@@ -255,8 +254,7 @@ def get_latest_release_assets():
         return _release_assets_cache
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    print(f"[GH] Fetching latest release data from: {url}")
-    with SafeRequestManager(url) as response, LEDManager(8):
+    with LEDManager(8), SafeRequestManager(url) as response:
         if response:
             full_release_data = response.json()
             assets = full_release_data.get("assets", [])
@@ -277,7 +275,7 @@ def get_latest_manifest():
 
     manifest_url = asset_map.get("manifest.json")
     if manifest_url:
-        with SafeRequestManager(manifest_url) as response, LEDManager(8):
+        with LEDManager(8), SafeRequestManager(manifest_url) as response:
             if response:
                 manifest = response.json()
                 print("[OTA] Manifest downloaded and parsed.")
@@ -291,7 +289,7 @@ def download_file(url, path):
     """Downloads a file using safe_request and saves it."""
     ensure_dirs(path)
     print(f"[OTA] Downloading file to {path}")
-    with SafeRequestManager(url) as response, LEDManager(8):
+    with LEDManager(8), SafeRequestManager(url) as response:
         if response:
             with open(path, "wb") as f:
                 f.write(response.content)
@@ -319,7 +317,6 @@ def update_from_release():
     with contextlib.suppress(OSError):
         os.mkdir(TMP_DIR)
 
-    # Download and verify all files first
     print("[OTA] Downloading and verifying release files...")
     for fname, meta in manifest["files"].items():
         url = asset_map.get(fname)
@@ -339,7 +336,6 @@ def update_from_release():
         print(f"[OTA] File verified: {fname}")
         gc.collect()
 
-    # Apply the update
     print("[OTA] All files downloaded and verified. Applying update...")
     for fname, meta in manifest["files"].items():
         tmp_path = TMP_DIR + "/" + fname
@@ -351,7 +347,6 @@ def update_from_release():
         os.rename(tmp_path, final_path)
         gc.collect()
 
-    # Cleanup
     print("[OTA] Cleaning up temporary directory...")
     with contextlib.suppress(OSError):
         os.rmdir(TMP_DIR)
@@ -383,12 +378,14 @@ log_memory("Initial State")
 print("\n--- Starting Initial Firmware Bootstrap ---")
 
 if ensure_wifi_connected(WIFI_SSID, WIFI_PASSWORD):
-    # Set a reliable DNS server to avoid resolution issues
     set_dns("8.8.8.8")
 
     log_memory("After WiFi")
     if download_and_install_libs():
         log_memory("After Libs")
+
+        import contextlib
+
         if update_from_release():
             print("\nBootstrap successful! Rebooting into new firmware in 5 seconds...")
             time.sleep(5)
