@@ -1,5 +1,6 @@
 import contextlib
 import os
+import ssl
 import time
 
 import machine
@@ -8,7 +9,6 @@ import uhashlib
 import ujson
 import urequests
 import usocket as socket
-import ussl as ssl
 
 GITHUB_CA = b"""-----BEGIN CERTIFICATE-----
 MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh
