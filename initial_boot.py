@@ -65,7 +65,7 @@ def ensure_wifi_connected(ssid, password, max_retries=5):
 
 
 class SafeRequestManager:
-    def __init__(self, url, max_retries=3, timeout=10):
+    def __init__(self, url, max_retries=5, timeout=30):
         self.url = url
         self.max_retries = max_retries
         self.timeout = timeout
