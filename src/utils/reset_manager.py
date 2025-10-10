@@ -1,3 +1,5 @@
+import time
+
 import machine
 
 from utils.led import LEDManager
@@ -27,6 +29,7 @@ def handle_reset_count():
 
         print("Entering light sleep for 3 seconds to test stability...")
         with LEDManager(8):
+            time.sleep(0.5)
             machine.lightsleep(3000)
 
         print("Woke from light sleep. Resetting counter for next boot.")
