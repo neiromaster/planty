@@ -13,7 +13,7 @@ def connect(timeout=10):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     try:
-        wlan.config(txpower=5)
+        wlan.config(txpower=12)
     except Exception as e:
         print(f"Could not set txpower: {e}")
     if not wlan.isconnected():

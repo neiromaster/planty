@@ -34,7 +34,7 @@ def ensure_wifi_connected(ssid, password, max_retries=5):
         print(f"[WIFI] Connecting to: {ssid}...")
         wlan.active(True)
         try:
-            wlan.config(txpower=5)
+            wlan.config(txpower=12)
         except Exception as e:
             print(f"[WIFI] Could not set txpower: {e}")
 
@@ -286,15 +286,53 @@ def get_latest_manifest():
 
 
 def download_file(url, path):
-    """Downloads a file using safe_request and saves it."""
+    """Downloads a file using a memory-efficient streaming method."""
     ensure_dirs(path)
     print(f"[OTA] Downloading file to {path}")
-    with LEDManager(8), SafeRequestManager(url) as response:
-        if response:
-            with open(path, "wb") as f:
-                f.write(response.content)
-            return True
-    print(f"[OTA] Download error for {url}")
+    max_retries = 3
+    timeout = 10
+
+    with LEDManager(8):  # Keep the LED on during the whole process
+        for attempt in range(max_retries):
+            response = None
+            try:
+                log_memory(f"Pre-Download-Chunk {url[:50]}...")
+                print(f"[REQ] Attempt {attempt + 1}/{max_retries} - GET {url}")
+                response = requests.request(
+                    "GET",
+                    url,
+                    headers={"User-Agent": "micropython-planty"},
+                    timeout=timeout,
+                    stream=True,
+                )
+                if response.status_code == 200:
+                    print("[REQ] Success (Status: 200). Streaming content...")
+                    with open(path, "wb") as f:
+                        while True:
+                            chunk = response.raw.read(512)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                    log_memory(f"Post-Download-Chunk {url[:50]}...")
+                    return True  # Success
+                else:
+                    print(f"[REQ] HTTP Error: {response.status_code}")
+
+            except Exception as e:
+                print(f"[REQ] Network error: {e}")
+                if hasattr(e, "errno") and e.errno == 12:  # ENOMEM
+                    print("[MEM] Out of memory during request, running GC...")
+                    gc.collect()
+            finally:
+                if response:
+                    response.close()
+
+            if attempt < max_retries - 1:
+                wait_time = 2**attempt
+                print(f"[REQ] Retrying in {wait_time} seconds...")
+                time.sleep(wait_time)
+
+    print(f"[OTA] FATAL: Download error for {url} after {max_retries} attempts.")
     return False
 
 

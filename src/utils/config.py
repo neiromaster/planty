@@ -10,6 +10,10 @@ def get_config():
     """
     global _config
     if _config is None:
-        with open("config.json") as f:
-            _config = ujson.load(f)
+        try:
+            with open("config.json") as f:
+                _config = ujson.load(f)
+        except (OSError, ValueError):
+            print("Error: config.json not found or corrupt! Please create it.")
+            raise
     return _config

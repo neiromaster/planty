@@ -93,11 +93,38 @@ class OTAUpdater:
 
     def _download_file(self, url, path):
         self._ensure_dirs(path)
-        with self._safe_request(url) as response:
-            if response:
-                with open(path, "wb") as f:
-                    f.write(response.content)
-                return True
+        max_retries = 3
+        timeout = 10
+
+        for attempt in range(max_retries):
+            response = None
+            try:
+                response = requests.request(
+                    "GET",
+                    url,
+                    headers={"User-Agent": "micropython-planty"},
+                    timeout=timeout,
+                    stream=True,
+                )
+                if response.status_code == 200:
+                    with open(path, "wb") as f:
+                        while True:
+                            chunk = response.raw.read(512)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                    return True
+
+            except Exception as e:
+                if hasattr(e, "errno") and e.errno == 12:  # ENOMEM
+                    gc.collect()
+            finally:
+                if response:
+                    response.close()
+
+            if attempt < max_retries - 1:
+                time.sleep(2**attempt)
+
         return False
 
     @staticmethod
