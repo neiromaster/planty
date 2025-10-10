@@ -290,4 +290,49 @@ class OTAUpdater:
         else:
             print(f"All {len(manifest['files'])} files already up to date.")
 
+        self._cleanup_stale_files(manifest)
+
         return True
+
+    def _list_mpy_files(self, path):
+        """Recursively lists all .mpy files in a given path, excluding specified directories."""
+        mpy_files = set()
+        excluded_dirs = ['/lib']
+        if path in excluded_dirs:
+            return mpy_files
+        try:
+            for entry in os.listdir(path):
+                full_path = path + '/' + entry if path != '/' else '/' + entry
+                try:
+                    stat_info = os.stat(full_path)
+                    is_dir = stat_info[0] & 0x4000
+                except OSError:
+                    continue
+                if is_dir:
+                    mpy_files.update(self._list_mpy_files(full_path))
+                elif full_path.endswith('.mpy'):
+                    mpy_files.add(full_path)
+        except OSError:
+            pass
+        return mpy_files
+
+    def _cleanup_stale_files(self, manifest):
+        """
+        Removes stale .mpy files from the filesystem that are not present in the manifest.
+        """
+        print("Cleaning up stale .mpy files...")
+        manifest_files = set()
+        for fname, meta in manifest["files"].items():
+            manifest_files.add(self.target_dir + meta["path"])
+        local_mpy_files = self._list_mpy_files('/')
+        stale_files = local_mpy_files - manifest_files
+        if stale_files:
+            print(f"Found {len(stale_files)} stale .mpy files to remove.")
+            for f in stale_files:
+                try:
+                    print(f"Removing {f}...")
+                    os.remove(f)
+                except OSError as e:
+                    print(f"Failed to remove {f}: {e}")
+        else:
+            print("No stale .mpy files found.")
