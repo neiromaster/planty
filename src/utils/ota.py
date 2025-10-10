@@ -202,11 +202,23 @@ class OTAUpdater:
         remote_version = manifest.get("version", "0.0.0")
         return remote_version != local_version
 
+    def _file_matches_remote(self, meta):
+        """Check if the local file already matches the remote checksum."""
+        final_path = self.target_dir + meta["path"]
+        try:
+            local_digest = self._sha256_file(final_path)
+            remote_digest = meta["sha256"]
+            if local_digest == remote_digest:
+                print(f"File {final_path} already matches remote version, skipping download.")
+                return True
+        except OSError:
+            return False
+        return False
+
     def download_and_install_update(self):
         """Downloads and installs the update. Returns True on success, False on failure."""
         gc.collect()
 
-        # First, update libraries
         if not self.update_libs():
             print("Library update failed. Aborting firmware update.")
             return False
@@ -225,12 +237,16 @@ class OTAUpdater:
         with contextlib.suppress(OSError):
             os.mkdir(self.tmp_dir)
 
-        # 1. Download and verify all files
+        files_to_download = []
         for fname, meta in manifest["files"].items():
             url = asset_map.get(fname)
             if not url:
                 continue
 
+            if not self._file_matches_remote(meta):
+                files_to_download.append((fname, meta, url))
+
+        for fname, meta, url in files_to_download:
             tmp_path = self.tmp_dir + "/" + fname
             with LEDManager(self.led_pin):
                 if not self._download_file(url, tmp_path):
@@ -241,8 +257,7 @@ class OTAUpdater:
                 return False
             gc.collect()
 
-        # 2. Apply the update
-        for fname, meta in manifest["files"].items():
+        for fname, meta, _url in files_to_download:
             tmp_path = self.tmp_dir + "/" + fname
             final_path = self.target_dir + meta["path"]
             self._ensure_dirs(final_path)
@@ -251,12 +266,25 @@ class OTAUpdater:
             os.rename(tmp_path, final_path)
             gc.collect()
 
-        # 3. Cleanup and finalize
+        for fname, meta in manifest["files"].items():
+            url = asset_map.get(fname)
+            if not url:
+                continue
+
+            if not any(fname == f[0] for f in files_to_download):
+                final_path = self.target_dir + meta["path"]
+                self._ensure_dirs(final_path)
+
         with contextlib.suppress(OSError):
             os.rmdir(self.tmp_dir)
 
         with open(self.version_file, "w") as f:
             f.write(remote_version)
+
+        if files_to_download:
+            print(f"Updated {len(files_to_download)} files out of {len(manifest['files'])} total files.")
+        else:
+            print(f"All {len(manifest['files'])} files already up to date.")
 
         return True
 

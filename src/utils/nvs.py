@@ -1,5 +1,6 @@
 import esp32
 
+
 class NVS:
     def __init__(self, namespace):
         self.namespace = namespace
