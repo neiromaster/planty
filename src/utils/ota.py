@@ -6,6 +6,7 @@ import os
 import time
 
 import machine
+import mip
 import urequests as requests
 
 
@@ -91,6 +92,42 @@ class OTAUpdater:
                 return response.json()
         return None
 
+    def update_libs(self):
+        """Downloads and installs libraries from libs.txt in the latest release."""
+        print("Checking for library updates from libs.txt...")
+        asset_map = self._get_latest_release_assets()
+        if not asset_map:
+            print("Could not get release assets to find libs.txt.")
+            return False
+
+        libs_url = asset_map.get("libs.txt")
+        if not libs_url:
+            print("libs.txt not found in latest release. Skipping library update.")
+            return True
+
+        libs_to_install = []
+        with self._safe_request(libs_url) as response:
+            if not response:
+                print("Error fetching libs.txt")
+                return False
+            libs_to_install = [line.strip() for line in response.text.split("\n") if line.strip()]
+
+        if not libs_to_install:
+            print("No libraries to install from remote libs.txt.")
+            return True
+
+        print(f"Libraries to install/update: {libs_to_install}")
+        for lib in libs_to_install:
+            try:
+                print(f"Installing {lib}...")
+                mip.install(lib)
+                print(f"{lib} installed successfully.")
+                gc.collect()
+            except Exception as e:
+                print(f"Error installing library '{lib}': {e}")
+                return False
+        return True
+
     def _download_file(self, url, path):
         self._ensure_dirs(path)
         max_retries = 3
@@ -168,6 +205,12 @@ class OTAUpdater:
     def download_and_install_update(self):
         """Downloads and installs the update. Returns True on success, False on failure."""
         gc.collect()
+
+        # First, update libraries
+        if not self.update_libs():
+            print("Library update failed. Aborting firmware update.")
+            return False
+
         with LEDManager(self.led_pin):
             manifest = self._get_latest_manifest()
             asset_map = self._get_latest_release_assets()

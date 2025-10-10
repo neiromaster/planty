@@ -25,9 +25,7 @@ def compile_to_mpy(src: Path, dst: Path):
 
 def build():
     if DIST_DIR.exists():
-        for f in DIST_DIR.rglob("*"):
-            if f.is_file():
-                f.unlink()
+        shutil.rmtree(DIST_DIR)
     DIST_DIR.mkdir(exist_ok=True)
 
     version = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
@@ -37,12 +35,26 @@ def build():
     for py_file in SRC_DIR.rglob("*.py"):
         rel_path = py_file.relative_to(SRC_DIR)
         flat_name = str(rel_path).replace("/", "_")
-        mpy_path = DIST_DIR / Path(flat_name).with_suffix(".mpy")
-        compile_to_mpy(py_file, mpy_path)
-        manifest["files"][mpy_path.name] = {
-            "path": str(rel_path.with_suffix(".mpy")),
-            "sha256": sha256sum(mpy_path),
-            "size": mpy_path.stat().st_size,
+
+        if rel_path.name in ["boot.py", "main.py"]:
+            dest_path = DIST_DIR / rel_path.name
+            shutil.copy(py_file, dest_path)
+            manifest_file_name = dest_path.name
+            manifest_file_path = str(rel_path)
+            sha = sha256sum(dest_path)
+            size = dest_path.stat().st_size
+        else:
+            dest_path = DIST_DIR / Path(flat_name).with_suffix(".mpy")
+            compile_to_mpy(py_file, dest_path)
+            manifest_file_name = dest_path.name
+            manifest_file_path = str(rel_path.with_suffix(".mpy"))
+            sha = sha256sum(dest_path)
+            size = dest_path.stat().st_size
+
+        manifest["files"][manifest_file_name] = {
+            "path": manifest_file_path,
+            "sha256": sha,
+            "size": size,
         }
 
     manifest_path = DIST_DIR / "manifest.json"

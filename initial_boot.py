@@ -395,19 +395,6 @@ def update_from_release():
 
     print(f"--- Firmware Update Successful (Version: {remote_version}) ---")
 
-    # --- Final Cleanup ---
-    print("[BOOT] Cleaning up bootstrap files...")
-    try:
-        os.remove("main.py")
-        print("- main.py removed")
-    except OSError:
-        pass
-    try:
-        os.remove("libs.txt")
-        print("- libs.txt removed")
-    except OSError:
-        pass
-
     return True
 
 
