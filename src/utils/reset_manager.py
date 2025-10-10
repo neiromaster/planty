@@ -1,5 +1,6 @@
 import machine
 
+from utils.led import LEDManager
 from utils.nvs import NVS
 
 
@@ -25,7 +26,8 @@ def handle_reset_count():
         nvs.commit()
 
         print("Entering light sleep for 3 seconds to test stability...")
-        machine.lightsleep(3000)
+        with LEDManager(8):
+            machine.lightsleep(3000)
 
         print("Woke from light sleep. Resetting counter for next boot.")
         nvs.set_i32("rst_count", 0)

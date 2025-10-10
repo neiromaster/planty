@@ -5,9 +5,10 @@ import hashlib
 import os
 import time
 
-import machine
 import mip
 import urequests as requests
+
+from utils.led import LEDManager
 
 
 class _SafeRequestContextManager:
@@ -287,26 +288,3 @@ class OTAUpdater:
             print(f"All {len(manifest['files'])} files already up to date.")
 
         return True
-
-
-class LEDManager:
-    """Manages an active-low LED."""
-
-    def __init__(self, pin):
-        self.led = None
-        if pin is None:
-            return
-        try:
-            self.led = machine.Pin(pin, machine.Pin.OUT)
-            self.led.on()
-        except Exception:
-            pass
-
-    def __enter__(self):
-        if self.led:
-            self.led.off()  # Turn ON
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        if self.led:
-            self.led.on()  # Turn OFF
