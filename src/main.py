@@ -1,3 +1,3 @@
-from utils import app
+import app
 
 app.run()
