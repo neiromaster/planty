@@ -1,5 +1,6 @@
-import esp32
 import machine
+
+from utils.nvs import NVS
 
 
 def handle_reset_count():
@@ -15,8 +16,8 @@ def handle_reset_count():
         int: The number of consecutive resets detected, or 0 on error.
     """
     try:
-        nvs = esp32.NVS("planty")
-        count = nvs.get_i32("rst_count", 0)
+        nvs = NVS("planty")
+        count = nvs.get_i32("rst_count")
         count += 1
         print(f"Reset counter is now: {count}")
 
