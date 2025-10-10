@@ -2,7 +2,8 @@ import time
 
 import machine
 
-from utils import reset_manager, state, updater
+from ota import updater
+from utils import reset_manager, state
 from utils.boot_manager import initialize_boot_state
 from utils.config import get_config
 

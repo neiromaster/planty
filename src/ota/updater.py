@@ -1,9 +1,9 @@
 import machine
 
+from ota.ota import OTAUpdater
 from utils import ntp, wifi
 from utils.config import get_config
 from utils.nvs import NVS
-from utils.ota import OTAUpdater
 
 
 def run_update_flow():
