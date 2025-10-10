@@ -251,13 +251,16 @@ class OTAUpdater:
             tmp_path = self.tmp_dir + "/" + fname
             with LEDManager(self.led_pin):
                 if not self._download_file(url, tmp_path):
+                    print(f"Failed to download {fname}.")
                     return False
 
             digest = self._sha256_file(tmp_path)
             if digest != meta["sha256"]:
+                print(f"Hash mismatch for {fname}.")
                 return False
             gc.collect()
 
+        print("Applying update...")
         for fname, meta, _url in files_to_download:
             tmp_path = self.tmp_dir + "/" + fname
             final_path = self.target_dir + meta["path"]

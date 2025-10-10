@@ -2,6 +2,7 @@ import machine
 
 from utils import ntp, wifi
 from utils.config import get_config
+from utils.nvs import NVS
 from utils.ota import OTAUpdater
 
 
@@ -37,6 +38,10 @@ def run_update_flow():
             print("No new updates available.")
     except Exception as e:
         print(f"OTA process failed: {e}")
+        nvs = NVS("planty")
+        nvs.set_i32("rst_count", 2)
+        nvs.commit()
+        machine.reset()
     finally:
         print("Disconnecting WiFi...")
         wifi.disconnect()

@@ -423,3 +423,10 @@ else:
     print("\n[FATAL] Wi-Fi connection failed. Cannot proceed.")
 
 print("\n--- Bootstrap Finished with Errors ---")
+
+for _ in range(10):
+    with LEDManager(8):
+        time.sleep(0.1)
+    time.sleep(0.1)
+
+machine.reset()
