@@ -156,6 +156,7 @@ def set_dns(dns_ip="8.8.8.8"):
 # --- User Configuration ---
 WIFI_SSID = "YOUR_WIFI_SSID"
 WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"
+LED_PIN = 8
 
 GITHUB_USER = "neiromaster"
 GITHUB_REPO = "planty"
@@ -185,7 +186,7 @@ def download_and_install_libs():
 
     print(f"[LIBS] Found libs.txt at: {libs_url}")
     libs_to_install = []
-    with LEDManager(8), SafeRequestManager(libs_url) as response:
+    with LEDManager(LED_PIN), SafeRequestManager(libs_url) as response:
         if not response:
             print("[LIBS] Error fetching libs.txt")
             return False
@@ -254,7 +255,7 @@ def get_latest_release_assets():
         return _release_assets_cache
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    with LEDManager(8), SafeRequestManager(url) as response:
+    with LEDManager(LED_PIN), SafeRequestManager(url) as response:
         if response:
             full_release_data = response.json()
             assets = full_release_data.get("assets", [])
@@ -275,7 +276,7 @@ def get_latest_manifest():
 
     manifest_url = asset_map.get("manifest.json")
     if manifest_url:
-        with LEDManager(8), SafeRequestManager(manifest_url) as response:
+        with LEDManager(LED_PIN), SafeRequestManager(manifest_url) as response:
             if response:
                 manifest = response.json()
                 print("[OTA] Manifest downloaded and parsed.")
@@ -292,7 +293,7 @@ def download_file(url, path):
     max_retries = 3
     timeout = 10
 
-    with LEDManager(8):  # Keep the LED on during the whole process
+    with LEDManager(LED_PIN):
         for attempt in range(max_retries):
             response = None
             try:
@@ -425,7 +426,7 @@ else:
 print("\n--- Bootstrap Finished with Errors ---")
 
 for _ in range(10):
-    with LEDManager(8):
+    with LEDManager(LED_PIN):
         time.sleep(0.1)
     time.sleep(0.1)
 

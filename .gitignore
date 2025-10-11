@@ -194,3 +194,4 @@ webrepl_cfg.py
 /deploy_config.json
 
 /dist
+/configs
