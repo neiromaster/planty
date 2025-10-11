@@ -1,9 +1,12 @@
 import machine
+from micropython import const
 
 from ota.ota import OTAUpdater
 from utils import ntp, wifi
 from utils.config import get_config
 from utils.nvs import NVS
+
+_BOOT_COUNT_TO_FORCE_OTA_ON_REBOOT = const(2)
 
 
 def run_update_flow():
@@ -39,7 +42,9 @@ def run_update_flow():
     except Exception as e:
         print(f"OTA process failed: {e}")
         nvs = NVS("planty")
-        nvs.set_i32("rst_count", 2)
+        # Set reset counter to 2. On next boot, it will be incremented to 3,
+        # triggering the update flow again. This creates a retry loop.
+        nvs.set_i32("rst_count", _BOOT_COUNT_TO_FORCE_OTA_ON_REBOOT)
         nvs.commit()
         machine.reset()
     finally:
