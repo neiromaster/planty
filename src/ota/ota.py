@@ -297,12 +297,12 @@ class OTAUpdater:
     def _list_mpy_files(self, path):
         """Recursively lists all .mpy files in a given path, excluding specified directories."""
         mpy_files = set()
-        excluded_dirs = ['/lib']
+        excluded_dirs = ["/lib"]
         if path in excluded_dirs:
             return mpy_files
         try:
             for entry in os.listdir(path):
-                full_path = path + '/' + entry if path != '/' else '/' + entry
+                full_path = path + "/" + entry if path != "/" else "/" + entry
                 try:
                     stat_info = os.stat(full_path)
                     is_dir = stat_info[0] & 0x4000
@@ -310,7 +310,7 @@ class OTAUpdater:
                     continue
                 if is_dir:
                     mpy_files.update(self._list_mpy_files(full_path))
-                elif full_path.endswith('.mpy'):
+                elif full_path.endswith(".mpy"):
                     mpy_files.add(full_path)
         except OSError:
             pass
@@ -322,9 +322,9 @@ class OTAUpdater:
         """
         print("Cleaning up stale .mpy files...")
         manifest_files = set()
-        for fname, meta in manifest["files"].items():
+        for _fname, meta in manifest["files"].items():
             manifest_files.add(self.target_dir + meta["path"])
-        local_mpy_files = self._list_mpy_files('/')
+        local_mpy_files = self._list_mpy_files("/")
         stale_files = local_mpy_files - manifest_files
         if stale_files:
             print(f"Found {len(stale_files)} stale .mpy files to remove.")
