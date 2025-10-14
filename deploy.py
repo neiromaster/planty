@@ -6,6 +6,8 @@ import urllib.error
 import urllib.request
 from getpass import getpass
 
+JSONDecodeError = ValueError
+
 # --- Configuration ---
 CONFIG_FILE = "deploy_config.json"
 GITHUB_USER = "neiromaster"
@@ -149,7 +151,7 @@ def validate_config_file(filepath):
 
         print(f"Config file '{filepath}' validated successfully")
         return config
-    except json.JSONDecodeError:
+    except JSONDecodeError:
         print(f"Error: Config file '{filepath}' is not valid JSON.", file=sys.stderr)
         sys.exit(1)
 

@@ -17,12 +17,15 @@ class NVS:
 
     def get_str(self, key, default=""):
         try:
-            return self.nvs.get_str(key)
+            buf = bytearray(64)
+            length = self.nvs.get_blob(key, buf)
+            return buf[:length].decode("utf-8")
         except OSError:
             return default
 
     def set_str(self, key, value):
-        self.nvs.set_str(key, value)
+        encoded_value = str(value).encode("utf-8")
+        self.nvs.set_blob(key, encoded_value)
 
     def commit(self):
         self.nvs.commit()
