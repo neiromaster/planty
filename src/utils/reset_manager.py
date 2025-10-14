@@ -2,6 +2,7 @@ import time
 
 import machine
 
+from utils.config import get_config
 from utils.led import LEDManager
 from utils.nvs import NVS
 
@@ -28,7 +29,14 @@ def handle_reset_count():
         nvs.commit()
 
         print("Entering light sleep for 3 seconds to test stability...")
-        with LEDManager(8):
+        try:
+            cfg = get_config()
+            led_cfg = cfg["pins"]["led"]
+            with LEDManager(pin=led_cfg["pin"], active_high=led_cfg["active_high"]):
+                time.sleep(0.5)
+                machine.lightsleep(3000)
+        except (OSError, ValueError, KeyError) as e:
+            print(f"Could not load LED config for reset manager: {e}")
             time.sleep(0.5)
             machine.lightsleep(3000)
 

@@ -20,13 +20,14 @@ def run_update_flow():
 
     try:
         cfg = get_config()
-        ota_cfg = cfg.get("ota", {})
-        pins_cfg = cfg.get("pins", {})
+        ota_cfg = cfg["ota"]
+        led_cfg = cfg["pins"]["led"]
 
         updater = OTAUpdater(
-            github_user=ota_cfg.get("user", "neiromaster"),
-            github_repo=ota_cfg.get("repo", "planty"),
-            led_pin=pins_cfg.get("led", 8),
+            github_user=ota_cfg["user"],
+            github_repo=ota_cfg["repo"],
+            led_pin=led_cfg["pin"],
+            led_active_high=led_cfg["active_high"],
         )
 
         print("Checking for updates...")

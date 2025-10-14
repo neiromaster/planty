@@ -108,21 +108,22 @@ class SafeRequestManager:
 
 
 class LEDManager:
-    def __init__(self, pin):
+    def __init__(self, pin, active_high=False):
         self.led = None
         try:
-            self.led = machine.Pin(pin, machine.Pin.OUT)
+            self.led = machine.Signal(machine.Pin(pin, machine.Pin.OUT), invert=not active_high)
+            self.led.off()
         except Exception as e:
             print(f"Could not initialize LED on pin {pin}: {e}")
 
     def __enter__(self):
         if self.led:
-            self.led.off()  # Set pin LOW to turn ON (active-low)
+            self.led.on()
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         if self.led:
-            self.led.on()  # Set pin HIGH to turn OFF (active-low)
+            self.led.off()
 
 
 def set_dns(dns_ip="8.8.8.8"):
@@ -157,6 +158,7 @@ def set_dns(dns_ip="8.8.8.8"):
 WIFI_SSID = "YOUR_WIFI_SSID"
 WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"
 LED_PIN = 8
+LED_ACTIVE_HIGH = False
 
 GITHUB_USER = "neiromaster"
 GITHUB_REPO = "planty"
@@ -186,7 +188,7 @@ def download_and_install_libs():
 
     print(f"[LIBS] Found libs.txt at: {libs_url}")
     libs_to_install = []
-    with LEDManager(LED_PIN), SafeRequestManager(libs_url) as response:
+    with LEDManager(LED_PIN, LED_ACTIVE_HIGH), SafeRequestManager(libs_url) as response:
         if not response:
             print("[LIBS] Error fetching libs.txt")
             return False
@@ -255,7 +257,7 @@ def get_latest_release_assets():
         return _release_assets_cache
 
     url = f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
-    with LEDManager(LED_PIN), SafeRequestManager(url) as response:
+    with LEDManager(LED_PIN, LED_ACTIVE_HIGH), SafeRequestManager(url) as response:
         if response:
             full_release_data = response.json()
             assets = full_release_data.get("assets", [])
@@ -276,7 +278,7 @@ def get_latest_manifest():
 
     manifest_url = asset_map.get("manifest.json")
     if manifest_url:
-        with LEDManager(LED_PIN), SafeRequestManager(manifest_url) as response:
+        with LEDManager(LED_PIN, LED_ACTIVE_HIGH), SafeRequestManager(manifest_url) as response:
             if response:
                 manifest = response.json()
                 print("[OTA] Manifest downloaded and parsed.")
@@ -293,7 +295,7 @@ def download_file(url, path):
     max_retries = 3
     timeout = 10
 
-    with LEDManager(LED_PIN):
+    with LEDManager(LED_PIN, LED_ACTIVE_HIGH):
         for attempt in range(max_retries):
             response = None
             try:
@@ -426,7 +428,7 @@ else:
 print("\n--- Bootstrap Finished with Errors ---")
 
 for _ in range(10):
-    with LEDManager(LED_PIN):
+    with LEDManager(LED_PIN, LED_ACTIVE_HIGH):
         time.sleep(0.1)
     time.sleep(0.1)
 

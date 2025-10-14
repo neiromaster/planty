@@ -51,7 +51,7 @@ class _SafeRequestContextManager:
 class OTAUpdater:
     """A class to handle OTA updates with a more efficient asset cache."""
 
-    def __init__(self, github_user, github_repo, led_pin=None):
+    def __init__(self, github_user, github_repo, led_pin=None, led_active_high=False):
         self.github_user = github_user
         self.github_repo = github_repo
         self.tmp_dir = "/update"
@@ -59,6 +59,7 @@ class OTAUpdater:
         self.version_file = "version.txt"
         self._release_assets_cache = None
         self.led_pin = led_pin
+        self.led_active_high = led_active_high
 
     def _safe_request(self, url, **kwargs):
         """Returns a context manager for safe, retrying HTTP requests."""
@@ -224,7 +225,7 @@ class OTAUpdater:
             print("Library update failed. Aborting firmware update.")
             return False
 
-        with LEDManager(self.led_pin):
+        with LEDManager(pin=self.led_pin, active_high=self.led_active_high):
             manifest = self._get_latest_manifest()
             asset_map = self._get_latest_release_assets()
 
@@ -249,7 +250,7 @@ class OTAUpdater:
 
         for fname, meta, url in files_to_download:
             tmp_path = self.tmp_dir + "/" + fname
-            with LEDManager(self.led_pin):
+            with LEDManager(pin=self.led_pin, active_high=self.led_active_high):
                 if not self._download_file(url, tmp_path):
                     print(f"Failed to download {fname}.")
                     return False

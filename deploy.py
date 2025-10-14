@@ -87,6 +87,8 @@ def create_device_config():
         led_pin = 8
         print(f"Invalid input. Using default value: {led_pin}")
 
+    led_active_high = input("Enter LED active level ('high' or 'low', default 'low'): ").strip().lower() == "high"
+
     github_user = input("Enter GitHub user/organization for OTA updates (default neiromaster): ") or "neiromaster"
     github_repo = input("Enter GitHub repository for OTA updates (default planty): ") or "planty"
 
@@ -109,7 +111,7 @@ def create_device_config():
         "device_name": device_name,
         "deep_sleep_ms": deep_sleep_ms,
         "ota": {"user": github_user, "repo": github_repo},
-        "pins": {"led": led_pin},
+        "pins": {"led": {"pin": led_pin, "active_high": led_active_high}},
         "wifi": {"ssid": ssid, "password": password},
     }
 
@@ -165,12 +167,17 @@ def prepare_bootstrapper(boot_content, device_config):
 
     ssid = device_config["wifi"]["ssid"]
     password = device_config["wifi"]["password"]
-    led_pin = device_config.get("pins", {}).get("led", 8)
+
+    # Safely get LED config with defaults
+    led_config = device_config.get("pins", {}).get("led", {})
+    led_pin = led_config.get("pin", 8)
+    led_active_high = led_config.get("active_high", False)
 
     replacements = {
         'WIFI_SSID = "YOUR_WIFI_SSID"': f'WIFI_SSID = "{ssid}"',
         'WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"': f'WIFI_PASSWORD = "{password}"',
         "LED_PIN = 8": f"LED_PIN = {led_pin}",
+        "LED_ACTIVE_HIGH = False": f"LED_ACTIVE_HIGH = {led_active_high}",
     }
 
     if "ota" in device_config and "user" in device_config["ota"] and "repo" in device_config["ota"]:
