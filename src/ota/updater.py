@@ -2,7 +2,7 @@ import machine
 from micropython import const
 
 from ota.ota import OTAUpdater
-from utils import ntp, wifi
+from utils import wifi
 from utils.config import get_config
 from utils.nvs import NVS
 
@@ -15,8 +15,6 @@ def run_update_flow():
     if not wifi.connect():
         print("Update flow failed: Could not connect to WiFi.")
         return
-
-    ntp.sync_time()
 
     try:
         cfg = get_config()

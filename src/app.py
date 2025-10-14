@@ -7,18 +7,11 @@ from ota import updater
 from utils import reset_manager, state
 from utils.boot_manager import initialize_boot_state
 from utils.config import get_config
+from utils.error_handler import critical_error_blink
 from utils.led import LEDManager
+from utils.time_sync_manager import handle_time_sync
 
 _OTA_TRIGGER_BOOT_COUNT = const(3)
-
-
-def _critical_error_blink(led_manager):
-    """Blinks the LED indefinitely to signal a critical error."""
-    print("CRITICAL: Configuration invalid (missing device_name or wifi.ssid). Entering error blink loop.")
-    while True:
-        with led_manager:
-            time.sleep(0.2)
-        time.sleep(0.2)
 
 
 def run():
@@ -30,7 +23,9 @@ def run():
     led_manager = LEDManager(pin=led_cfg["pin"], active_high=led_cfg["active_high"])
 
     if not cfg.get("device_name") or not cfg.get("wifi", {}).get("ssid"):
-        _critical_error_blink(led_manager)
+        critical_error_blink("Configuration invalid: missing device_name or wifi.ssid")
+
+    handle_time_sync(led_manager)
 
     if not state.is_deepsleep_wakeup:
         boot_count = reset_manager.handle_reset_count()
