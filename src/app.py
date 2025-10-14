@@ -8,7 +8,6 @@ from utils import reset_manager, state
 from utils.boot_manager import initialize_boot_state
 from utils.config import get_config
 from utils.error_handler import critical_error_blink
-from utils.led import LEDManager
 from utils.time_sync_manager import handle_time_sync
 
 _OTA_TRIGGER_BOOT_COUNT = const(3)
@@ -19,13 +18,10 @@ def run():
 
     cfg = get_config()
 
-    led_cfg = cfg["pins"]["led"]
-    led_manager = LEDManager(pin=led_cfg["pin"], active_high=led_cfg["active_high"])
-
     if not cfg.get("device_name") or not cfg.get("wifi", {}).get("ssid"):
         critical_error_blink("Configuration invalid: missing device_name or wifi.ssid")
 
-    handle_time_sync(led_manager)
+    handle_time_sync()
 
     if not state.is_deepsleep_wakeup:
         boot_count = reset_manager.handle_reset_count()

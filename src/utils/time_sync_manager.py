@@ -1,13 +1,14 @@
 from micropython import const
 
 from utils import ntp, state, wifi
+from utils.led import led_context
 from utils.nvs import NVS
 from utils.time_utils import get_current_date_str
 
 _NVS_LAST_SYNC_DATE_KEY = const("last_sync")
 
 
-def handle_time_sync(led_manager):
+def handle_time_sync():
     """Handles NTP time synchronization on cold boot or when the day changes."""
     nvs = NVS("planty")
     should_sync = False
@@ -28,7 +29,7 @@ def handle_time_sync(led_manager):
     if should_sync:
         with wifi.wifi_context() as connected:
             if connected:
-                with led_manager:
+                with led_context():
                     synced = ntp.sync_time()
 
                 if synced:
