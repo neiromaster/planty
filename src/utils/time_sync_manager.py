@@ -26,15 +26,15 @@ def handle_time_sync(led_manager):
             print(f"Day has not changed ({current_date}). Skipping NTP sync.")
 
     if should_sync:
-        if wifi.connect():
-            with led_manager:
-                synced = ntp.sync_time()
+        with wifi.wifi_context() as connected:
+            if connected:
+                with led_manager:
+                    synced = ntp.sync_time()
 
-            if synced:
-                new_date = get_current_date_str()
-                nvs.set_str(_NVS_LAST_SYNC_DATE_KEY, new_date)
-                nvs.commit()
-                print(f"Saved new sync date to NVS: {new_date}")
-            wifi.disconnect()
-        else:
-            print("Could not connect to WiFi for NTP sync.")
+                if synced:
+                    new_date = get_current_date_str()
+                    nvs.set_str(_NVS_LAST_SYNC_DATE_KEY, new_date)
+                    nvs.commit()
+                    print(f"Saved new sync date to NVS: {new_date}")
+            else:
+                print("Could not connect to WiFi for NTP sync.")

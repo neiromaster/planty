@@ -1,3 +1,4 @@
+import contextlib
 import time
 
 import network
@@ -37,3 +38,20 @@ def disconnect():
         wlan.disconnect()
     wlan.active(False)
     print("Wi-Fi disconnected")
+
+
+@contextlib.contextmanager
+def wifi_context():
+    """A context manager for ensuring WiFi is connected and safely disconnected."""
+    was_connected = network.WLAN(network.STA_IF).isconnected()
+    connection_successful = was_connected
+
+    if not was_connected:
+        try:
+            connection_successful = connect()
+            yield connection_successful
+        finally:
+            if connection_successful:
+                disconnect()
+    else:
+        yield True
