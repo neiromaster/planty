@@ -2,6 +2,12 @@ import ujson
 
 _config = None
 
+_DEFAULT_CONFIG = {
+    "deep_sleep_ms": 10000,
+    "ota": {"user": "neiromaster", "repo": "planty"},
+    "pins": {"led": {"pin": 8, "active_high": False}},
+}
+
 
 def _merge_configs(default, user):
     """Recursively merges the user config into the default config."""
@@ -24,18 +30,12 @@ def get_config(config_file="config.json"):
     """
     global _config
     if _config is None:
-        default_config = {
-            "deep_sleep_ms": 10000,
-            "ota": {"user": "neiromaster", "repo": "planty"},
-            "pins": {"led": {"pin": 8, "active_high": False}},
-        }
-
         try:
             with open(config_file) as f:
                 user_config = ujson.load(f)
-            _config = _merge_configs(default_config, user_config)
+            _config = _merge_configs(_DEFAULT_CONFIG, user_config)
         except (OSError, ValueError):
             print(f"Warning: {config_file} not found or corrupt. Using default values for some fields.")
-            _config = default_config
+            _config = _DEFAULT_CONFIG
 
     return _config
